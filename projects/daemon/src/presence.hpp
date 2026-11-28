@@ -25,6 +25,7 @@
 #include <ctime>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <new>
 #include <string>
 #include <vector>
@@ -208,12 +209,12 @@ public:
     ~Gateway() { close(); }
     bool isOpen() const { return m_curl != nullptr; }
 
-    bool open() {
+    bool open(const std::string& host = "gateway.discord.gg", const std::string& path = "/?v=10&encoding=json") {
         close();
         CURL* c = curl_easy_init();
         if (!c) return false;
         m_curl = c;
-        const std::string target = "https://gateway.discord.gg:443/";
+        const std::string target = "https://" + host + ":443/";
         curl_easy_setopt(c, CURLOPT_URL, target.c_str());
         curl_easy_setopt(c, CURLOPT_CONNECT_ONLY, 1L);
         curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
@@ -226,10 +227,11 @@ public:
         }
         unsigned char key[16];
         randomGet(key, sizeof(key));
-        const std::string req = std::string("GET /?v=10&encoding=json HTTP/1.1\r\nHost: gateway.discord.gg\r\n")
+        const std::string req = "GET " + path + " HTTP/1.1\r\nHost: " + host + "\r\n"
                               + "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
                               + "Sec-WebSocket-Key: " + base64(key, sizeof(key)) + "\r\n"
-                              + "Origin: https://discord.com\r\nUser-Agent: " + kUserAgent + "\r\n\r\n";
+                              + "Origin: https://" + (host == "gateway.discord.gg" ? std::string("discord.com") : host)
+                              + "\r\nUser-Agent: " + kUserAgent + "\r\n\r\n";
         if (!sendAll(req.data(), req.size())) return false;
         std::string head;
         const u64 deadline = armGetSystemTick() + armNsToTicks(12'000'000'000ULL);
@@ -527,6 +529,26 @@ inline std::string presenceJson(const Config& cfg, const std::string& status, co
     return "{\"status\":" + jsonText(status) + ",\"since\":0,\"activities\":[" + activity + "],\"afk\":false}";
 }
 
+// The network and curl, started once for this process (the Discord status and the companion app).
+inline bool ensureNet() {
+    static std::mutex mu;
+    static bool up = false;
+    std::lock_guard<std::mutex> lk(mu);
+    if (up) return true;
+    SocketInitConfig net = *socketGetDefaultInitConfig(); // (small buffers: a few messages a minute)
+    net.tcp_tx_buf_size = 0x2000;
+    net.tcp_rx_buf_size = 0x4000;
+    net.tcp_tx_buf_max_size = 0x4000;
+    net.tcp_rx_buf_max_size = 0x8000;
+    net.udp_tx_buf_size = 0x800;
+    net.udp_rx_buf_size = 0x800;
+    net.sb_efficiency = 1;
+    net.num_bsd_sessions = 2; // (two threads)
+    up = R_SUCCEEDED(socketInitialize(&net));
+    if (up) curl_global_init_mem(CURL_GLOBAL_DEFAULT, nlMalloc, nlFree, nlRealloc, nlStrdup, nlCalloc);
+    return up;
+}
+
 inline void threadFunc(void*) {
     // Small socket buffers: this is a few messages a minute.
     SocketInitConfig net = *socketGetDefaultInitConfig();
@@ -602,9 +624,8 @@ inline void threadFunc(void*) {
         }
         if (!netUp) {
             plog("starting the network");
-            netUp = R_SUCCEEDED(socketInitialize(&net));
+            netUp = ensureNet();
             plog(netUp ? "network up" : "network didn't start");
-            if (netUp) curl_global_init_mem(CURL_GLOBAL_DEFAULT, nlMalloc, nlFree, nlRealloc, nlStrdup, nlCalloc);
             if (!netUp) {
                 svcSleepThread(5'000'000'000ULL);
                 continue;
@@ -692,11 +713,7 @@ inline void threadFunc(void*) {
             svcSleepThread(1'000'000'000ULL);
         }
     }
-    gw.close();
-    if (netUp) {
-        curl_global_cleanup();
-        socketExit();
-    }
+    gw.close(); // (the network stays: the companion app may still use it)
     if (pmUp) {
         pminfoExit();
         pmdmntExit();

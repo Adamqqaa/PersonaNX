@@ -374,6 +374,8 @@ private:
     void drawSpotifyQr(nxui::Renderer& r);
     bool m_spQrOpen = false;
     std::string m_spQrText;
+    bool m_qrCompanion = false; // the QR screen shows the companion app's pairing code (not Spotify's)
+    void openCompanionQr();
     std::vector<std::uint8_t> m_spQr; // its squares, row by row
     int m_spQrSize = 0;
 #ifdef SWITCHU_MENU

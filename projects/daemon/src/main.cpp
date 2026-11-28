@@ -13,6 +13,7 @@
 #include <switchu/lock_screen_preferences.hpp>
 #include "achievements_watch.hpp"
 #include "presence.hpp"
+#include "companion.hpp"
 #include "app_manager.hpp"
 #include "ecs.hpp"
 #include "library_applet_runner.hpp"
@@ -2846,6 +2847,7 @@ int main(int argc, char* argv[]) {
     // HTTPS request crashed this process on 2026-11-28: this build logs each curl step to
     // config/SwitchU/presence.log and keeps symbols (switchu-daemon.elf on the beta release).
     switchu::daemon::presence::start();
+    switchu::daemon::companion::start(); // (the companion web app: nothing until it's paired and on)
 
     while (g_running.load()) {
         g_bootTimeSynced = switchu::timebudget::syncBootTime(); // until it has worked once
@@ -2854,6 +2856,7 @@ int main(int argc, char* argv[]) {
     }
 
     switchu::daemon::achievements_watch::stop();
+    switchu::daemon::companion::stop();
     switchu::daemon::presence::stop();
     stopEventManager();
     stopControlCacheWorker();

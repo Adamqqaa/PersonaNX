@@ -290,6 +290,35 @@ void drawCover(nxui::Renderer& r, const nxui::Texture* tex, const nxui::Rect& ds
     else r.drawTextureSub(tex, src, dst, tint);
 }
 
+// The companion web app (homenx.pages.dev/app): on or off, and the key of its relay room
+// (config/SwitchU/companion.json; HOME's daemon reads it and connects).
+constexpr const char* kCompanionFile = "sdmc:/config/SwitchU/companion.json";
+std::string companionText() {
+    std::ifstream f(kCompanionFile);
+    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+bool companionOn() { return companionText().find("\"enabled\":true") != std::string::npos; }
+std::string companionKey() {
+    const std::string text = companionText();
+    const size_t at = text.find("\"key\":\"");
+    return at == std::string::npos || text.size() < at + 7 + 32 ? std::string() : text.substr(at + 7, 32);
+}
+std::string setCompanion(bool on) { // (a new key the first time) the key
+    std::string key = companionKey();
+    if (key.size() != 32) {
+        unsigned char bytes[16];
+        randomGet(bytes, sizeof(bytes));
+        key.clear();
+        for (unsigned char b : bytes) {
+            char hex[3];
+            std::snprintf(hex, sizeof(hex), "%02x", b);
+            key += hex;
+        }
+    }
+    std::ofstream(kCompanionFile, std::ios::trunc) << "{\"enabled\":" << (on ? "true" : "false") << ",\"key\":\"" << key << "\"}\n";
+    return key;
+}
+
 nxui::Rect scaled(const nxui::Rect& r, float s) {
     const float w = r.width * s, h = r.height * s;
     return {r.x + (r.width - w) * 0.5f, r.y + (r.height - h) * 0.5f, w, h};
@@ -6718,17 +6747,42 @@ void CardsActivity::signInSpotify() {
 #endif
 }
 
+// The companion app's pairing: a QR code of homenx.pages.dev/app with this Switch's key (after
+// the #, so it never reaches a server log); the phone keeps it and adds the app to its Home Screen.
+void CardsActivity::openCompanionQr() {
+#ifdef SWITCHU_MENU
+    const std::string link = "https://homenx.pages.dev/app/#k=" + setCompanion(true);
+    const qrcodegen::QrCode qr = qrcodegen::QrCode::encodeText(link.c_str(), qrcodegen::QrCode::Ecc::MEDIUM);
+    m_spQrText = "homenx.pages.dev/app";
+    m_spQrSize = qr.getSize();
+    m_spQr.assign(static_cast<size_t>(m_spQrSize * m_spQrSize), 0);
+    for (int y = 0; y < m_spQrSize; ++y)
+        for (int x = 0; x < m_spQrSize; ++x) m_spQr[static_cast<size_t>(y * m_spQrSize + x)] = qr.getModule(x, y) ? 1 : 0;
+    m_qrCompanion = true;
+    m_sheetOpen = false;
+    m_spQrOpen = true;
+    m_audio.play("show_modal");
+#endif
+}
+
 void CardsActivity::closeSpotifyQr() {
     if (!m_spQrOpen) return;
     m_spQrOpen = false;
 #ifdef SWITCHU_MENU
-    m_spotify.cancelLogin();
+    if (!m_qrCompanion) m_spotify.cancelLogin();
+    m_qrCompanion = false;
 #endif
     m_audio.play("hide_modal");
 }
 
 void CardsActivity::updateSpotifyQr() {
 #ifdef SWITCHU_MENU
+    if (m_qrCompanion) { // the companion app's code: any of A, B, + closes it
+        auto& in = app().input();
+        using B = nxui::Button;
+        if (in.isDown(B::B) || in.isDown(B::A) || in.isDown(B::Plus)) closeSpotifyQr();
+        return;
+    }
     const Spotify::Login state = m_spotify.login();
     if (state == Spotify::Login::Done) {
         m_spQrOpen = false;
@@ -6752,8 +6806,8 @@ void CardsActivity::drawSpotifyQr(nxui::Renderer& r) {
     const nxui::Rect card{330.f, 110.f, 620.f, 490.f};
     frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f));
     r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f), 34.f, 1.5f);
-    icon(r, "music", card.x + 46.f, card.y + 46.f, 28.f, kWhite);
-    textMid(r, m_fTitle, "Sign in to Spotify", card.x + 72.f, card.y + 46.f, kWhite);
+    icon(r, m_qrCompanion ? "friends" : "music", card.x + 46.f, card.y + 46.f, 28.f, kWhite);
+    textMid(r, m_fTitle, m_qrCompanion ? "Companion app" : "Sign in to Spotify", card.x + 72.f, card.y + 46.f, kWhite);
     const std::string hint = "B Close";
     textMid(r, m_fBody, hint, card.x + card.width - 36.f - measured(m_fBody, hint).x, card.y + 46.f, kMuted.withAlpha(0.8f));
     // The code: dark squares on white, each row's runs as one rect.
@@ -6784,6 +6838,10 @@ void CardsActivity::drawSpotifyQr(nxui::Renderer& r) {
     } else if (state == Spotify::Login::Failed) {
         line = m_spotify.loginError();
         tone = kRed;
+    }
+    if (m_qrCompanion) {
+        line = "Scan it with your iPhone's camera, then Share > Add to Home Screen";
+        tone = kMuted;
     }
     line = fit(m_fBody, line, card.width - 60.f);
     textMid(r, m_fBody, line, 640.f - measured(m_fBody, line).x * 0.5f, qa.y + qa.height + 34.f, tone);
@@ -7423,6 +7481,16 @@ void CardsActivity::buildSettings() {
             std::ofstream("sdmc:/config/SwitchU/presence.json", std::ios::trunc) << (on ? "{\"enabled\":true}\n" : "{\"enabled\":false}\n");
             if (on) say("Your Discord profile shows the game you're playing (with your HomeNX Discord account).");
         }, "The game, its icon and how long, while you play. Discord's rules don't allow it: your account, your risk"));
+    // The companion web app: this Switch on your phone (HOME's daemon keeps it connected).
+    net.rows.push_back(toggle("Companion app", []() { return companionOn(); }, [this]() {
+        const bool on = !companionOn();
+        setCompanion(on);
+        if (on) openCompanionQr();
+    }, "Your Switch on your phone: what's playing, the battery and your games"));
+    net.rows.push_back(action("Pair a phone", [this]() {
+        setCompanion(true);
+        openCompanionQr();
+    }));
 #endif
     m_sheet.push_back(std::move(net));
 
