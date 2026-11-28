@@ -3841,7 +3841,8 @@ const IntroKey kIntroKeys[] = {
     {"-", "Notifications"},
     {"HOME", "Back here from a game"},
 };
-const char* const kStyleNames[] = {"Default", "Material 3", "Soft"};
+const char* const kStyleNames[] = {"Default", "Material 3", "Soft", "Snow"};
+constexpr int kStyles = 4;
 } // namespace
 
 std::vector<CardsActivity::IntroStep> CardsActivity::introSteps() const {
@@ -3903,7 +3904,7 @@ void CardsActivity::updateIntro(float dt) {
         int hit = -1;
         for (size_t i = 0; i < m_introHits.size(); ++i)
             if (m_introHits[i].contains(x, y)) hit = static_cast<int>(i);
-        if (step.kind == kIntroStyle && hit >= 0 && hit < 3) {
+        if (step.kind == kIntroStyle && hit >= 0 && hit < kStyles) {
             m_settings.style = hit;
             applyLayout(m3(), halo());
             m_settings.save();
@@ -3926,7 +3927,7 @@ void CardsActivity::updateIntro(float dt) {
     }
     if (step.kind == kIntroStyle) { // left and right try each style on, live
         const int d = left ? -1 : right ? 1 : 0;
-        if (d && m_settings.style + d >= 0 && m_settings.style + d <= 2) {
+        if (d && m_settings.style + d >= 0 && m_settings.style + d < kStyles) {
             m_settings.style += d;
             applyLayout(m3(), halo());
             m_settings.save();
@@ -3968,6 +3969,7 @@ void CardsActivity::drawStylePreview(nxui::Renderer& r, const nxui::Rect& tile, 
     auto R = [&](float x, float y, float w, float h) { return nxui::Rect{tile.x + x * k, tile.y + y * k, w * k, h * k}; };
     float h, s, l;
     toHsl(m_m3Seed.a > 0.f ? m_m3Seed : accent(), h, s, l);
+    if (style == 3) s = 0.f; // (Snow: no colour)
     const float p = s < 0.08f ? s : std::clamp(s * 1.25f, 0.45f, 0.9f), n = std::min(1.f, s / 0.6f);
     std::vector<const nxui::Texture*> covers;
     for (const Game& g : m_pages[kGames]) {
@@ -4121,10 +4123,10 @@ void CardsActivity::drawIntro(nxui::Renderer& r) {
         case kIntroStyle: { // the three styles side by side, the chosen one lifted; it's applied as you choose
             centred(m_fHead, "Pick a style", 110.f + rise, ink.withAlpha(ea));
             centred(m_fBody, "It changes as you choose. Settings > Look > Style changes it later.", 156.f + rise, quiet.withAlpha(ea));
-            for (int i = 0; i < 3; ++i) {
+            for (int i = 0; i < kStyles; ++i) {
                 const bool on = m_settings.style == i;
                 const float de = easeOut(m_introStepIn * 1.6f - 0.12f * static_cast<float>(i));
-                nxui::Rect tile{100.f + 370.f * static_cast<float>(i), 230.f + 40.f * (1.f - de), 340.f, 191.f};
+                nxui::Rect tile{90.f + 280.f * static_cast<float>(i), 250.f + 40.f * (1.f - de), 260.f, 146.f};
                 if (on) tile = scaled(tile, 1.06f);
                 m_introHits.push_back(tile);
                 r.drawRoundedRect({tile.x + 6.f, tile.y + 14.f, tile.width, tile.height}, nxui::Color(0.f, 0.f, 0.f, 0.4f * de * a), 22.f);
@@ -7166,9 +7168,9 @@ void CardsActivity::buildSettings() {
     m_sheet.push_back(std::move(home));
 
     Section look{"Look", "gear", {}};
-    look.rows.push_back(choice("Style", [this]() { return std::string(soft() ? "Soft" : m3() ? "Material 3" : "Default"); },
+    look.rows.push_back(choice("Style", [this]() { return std::string(kStyleNames[std::clamp(m_settings.style, 0, kStyles - 1)]); },
         [this, save](int d) {
-            m_settings.style = (m_settings.style + d + 3) % 3;
+            m_settings.style = (m_settings.style + d + kStyles) % kStyles;
             applyLayout(m3(), halo());
             save();
         }, "Material 3: a rail, big round shapes and the colours of the chosen game"));
@@ -10760,7 +10762,7 @@ void CardsActivity::drawBackground(nxui::Renderer& r) {
     }
     if (m3()) { // the art far back, under the scheme's dark surface (Background softness: how far)
         const float fade = 1.f - (m_leaving && (style == kZoom || style == kFlip) ? easeOut(m_leaveT * 2.f) : 0.f);
-        r.drawRect(screen, m_m3.surface.withAlpha((soft() ? 0.94f : 0.55f + 0.3f * static_cast<float>(m_settings.haze) / 80.f) * fade));
+        r.drawRect(screen, m_m3.surface.withAlpha((soft() || snow() ? 0.94f : 0.55f + 0.3f * static_cast<float>(m_settings.haze) / 80.f) * fade));
         r.drawGradientRect({0.f, 260.f, 1280.f, 460.f}, m_m3.surface.withAlpha(0.f), m_m3.surface.withAlpha(0.55f * fade));
         return;
     }
@@ -11548,6 +11550,20 @@ void CardsActivity::updateM3() {
         c.onPrimaryC = nxui::Color(1.f, 1.f, 1.f, 1.f);
         c.shadowDark = hsl(h, 0.14f * n, 0.085f);
         c.shadowLight = hsl(h, 0.08f * n, 0.245f);
+    }
+    if (snow()) { // Snow: no game colour, no accent; near-black, soft greys, white for what's on
+        const nxui::Color white(0.961f, 0.961f, 0.969f, 1.f), ink(0.067f, 0.067f, 0.067f, 1.f);
+        c.primary = c.primaryC = c.tertiaryC = white;
+        c.onPrimary = c.onPrimaryC = c.onTertiaryC = ink;
+        c.surface = nxui::Color(0.055f, 0.055f, 0.063f, 1.f);       // #0e0e10
+        c.surfaceC = nxui::Color(0.106f, 0.106f, 0.118f, 1.f);      // #1b1b1e
+        c.surfaceHigh = nxui::Color(0.122f, 0.122f, 0.133f, 1.f);   // #1f1f22
+        c.secondaryC = nxui::Color(0.165f, 0.165f, 0.180f, 1.f);    // #2a2a2e
+        c.onSecondaryC = c.onSurface = white;
+        c.onSurfaceVar = nxui::Color(0.557f, 0.557f, 0.576f, 1.f);  // #8e8e93
+        c.outline = nxui::Color(0.227f, 0.227f, 0.243f, 1.f);
+        c.shadowDark = nxui::Color(0.f, 0.f, 0.f, 1.f);
+        c.shadowLight = c.secondaryC;
     }
 }
 
