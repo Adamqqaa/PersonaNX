@@ -22,6 +22,8 @@ constexpr const char* kBundledSphaira = "sdmc:/switch/SwitchU/bin/sphaira.nro"; 
 // user left it: end the process (closes the game it borrowed) instead of opening
 // Sphaira again forever. HomeNX deletes this before every launch.
 constexpr const char* kChained = "sdmc:/config/SwitchU/hbl_chained.txt";
+// The .nro running now (the daemon's Discord status shows it, not the game it borrowed).
+constexpr const char* kRunning = "sdmc:/config/SwitchU/hbl_now.txt";
 
 bool exists(const std::string& path) {
     struct stat st;
@@ -51,6 +53,10 @@ bool chain(const std::string& path) {
     if (R_FAILED(envSetNextLoad(path.c_str(), args.c_str()))) return false;
     if (FILE* f = std::fopen(kChained, "w")) {
         std::fputs(processId().c_str(), f);
+        std::fclose(f);
+    }
+    if (FILE* f = std::fopen(kRunning, "w")) {
+        std::fputs(path.c_str(), f);
         std::fclose(f);
     }
     return true;
@@ -106,6 +112,7 @@ extern "C" void __appExit(void) {
 int main(int argc, char** argv) {
     if (readLine(kChained) == processId()) { // the app we started exited: back to HOME
         std::remove(kChained);
+        std::remove(kRunning);
         restoreHbmenu();
         svcExitProcess();
     }

@@ -29,6 +29,9 @@
 #include <string>
 #include <vector>
 
+#include <cctype>
+#include <sys/stat.h>
+
 namespace switchu::daemon::presence {
 namespace detail {
 
@@ -437,6 +440,81 @@ inline std::string gameIcon(const Config& cfg, u64 tid) {
     return path;
 }
 
+// Homebrew: the .nro HomeNX's loader handed over to (hbl_now.txt). It runs inside a borrowed
+// game, so without this the status named that game. Older than the game: from before, not this.
+inline std::string homebrewNow(long long gameStartSec) {
+    constexpr const char* kNow = "sdmc:/config/SwitchU/hbl_now.txt";
+    struct stat st;
+    if (stat(kNow, &st) != 0 || static_cast<long long>(st.st_mtime) + 10 < gameStartSec) return {};
+    FILE* f = std::fopen(kNow, "r");
+    if (!f) return {};
+    char buf[512] = {};
+    std::fgets(buf, sizeof(buf), f);
+    std::fclose(f);
+    std::string path(buf);
+    while (!path.empty() && (path.back() == '\n' || path.back() == '\r')) path.pop_back();
+    return path;
+}
+
+// An .nro's own name (its NACP, after the code: the ASET header), else its file name.
+inline std::string nroName(const std::string& path) {
+    std::string name;
+    if (FILE* f = std::fopen(path.c_str(), "rb")) {
+        u32 magic = 0, size = 0;
+        struct {
+            u32 magic, version;
+            u64 iconOffset, iconSize, nacpOffset, nacpSize;
+        } aset{};
+        if (std::fseek(f, 0x10, SEEK_SET) == 0 && std::fread(&magic, 4, 1, f) == 1 && magic == 0x304F524E // "NRO0"
+            && std::fseek(f, 0x18, SEEK_SET) == 0 && std::fread(&size, 4, 1, f) == 1
+            && std::fseek(f, size, SEEK_SET) == 0 && std::fread(&aset, sizeof(aset), 1, f) == 1
+            && aset.magic == 0x54455341 && aset.nacpSize >= sizeof(NacpStruct)) { // "ASET"
+            auto* nacp = static_cast<NacpStruct*>(nlCalloc(1, sizeof(NacpStruct)));
+            if (nacp && std::fseek(f, static_cast<long>(size + aset.nacpOffset), SEEK_SET) == 0
+                && std::fread(nacp, sizeof(NacpStruct), 1, f) == 1) {
+                NacpLanguageEntry* entry = nullptr;
+                if (R_SUCCEEDED(nacpGetLanguageEntry(nacp, &entry)) && entry) name = entry->name;
+            }
+            nlFree(nacp);
+        }
+        std::fclose(f);
+    }
+    if (name.empty()) {
+        name = path.substr(path.find_last_of('/') + 1);
+        if (name.size() > 4) name.resize(name.size() - 4);
+    }
+    return name;
+}
+
+// Its picture: one uploaded to the Discord application (Rich Presence > Art Assets) under its name
+// ("ULTRAKILL - NX" is ultrakill_nx), else the general "homebrew" one, else none. The list of
+// uploaded pictures is public; asked again every 5 minutes.
+inline std::string assetKey(const std::string& name) {
+    std::string key;
+    for (unsigned char ch : name) {
+        if (std::isalnum(ch)) key += static_cast<char>(std::tolower(ch));
+        else if (!key.empty() && key.back() != '_') key += '_';
+    }
+    while (!key.empty() && key.back() == '_') key.pop_back();
+    return key;
+}
+inline std::string homebrewIcon(const Config& cfg, const std::string& name) {
+    static std::string list;
+    static u64 askedAt = 0;
+    if (cfg.appId.empty()) return {};
+    const u64 now = armTicksToNs(armGetSystemTick()) / 1'000'000'000ULL;
+    if (list.empty() || now - askedAt > 300) {
+        list = api(cfg.token, "/oauth2/applications/" + cfg.appId + "/assets");
+        askedAt = now;
+    }
+    auto has = [&](const std::string& key) {
+        return !key.empty() && (list.find("\"name\": \"" + key + "\"") != std::string::npos
+                                || list.find("\"name\":\"" + key + "\"") != std::string::npos);
+    };
+    const std::string key = assetKey(name);
+    return has(key) ? key : has("homebrew") ? std::string("homebrew") : std::string();
+}
+
 inline std::string presenceJson(const Config& cfg, const std::string& status, const std::string& name, const std::string& icon,
                                 long long startMs) {
     std::string activity = "{\"name\":" + jsonText(name.empty() ? std::string("a game") : name) + ",\"type\":0"
@@ -462,7 +540,8 @@ inline void threadFunc(void*) {
     bool netUp = false, pmUp = false;
     Gateway gw;
     Config cfg;
-    u64 cfgAt = 0, retryAt = 0, beatAt = 0, beatEvery = 0;
+    u64 cfgAt = 0, retryAt = 0, beatAt = 0, beatEvery = 0, hbCheckAt = 0;
+    std::string hbPath; // the .nro running now (homebrew), else empty
     u64 shownTid = 0, startedTid = 0;
     long long seq = -1, startMs = 0;
     int failures = 0;
@@ -495,6 +574,19 @@ inline void threadFunc(void*) {
             plog("its name: %s", name.c_str());
             startMs = static_cast<long long>(std::time(nullptr)) * 1000;
             icon.clear();
+            hbPath.clear();
+            hbCheckAt = 0;
+        }
+        if (t >= hbCheckAt) { // homebrew: the .nro by its own name, not the game it borrowed
+            hbCheckAt = t + 2000;
+            const std::string nro = homebrewNow(startMs / 1000);
+            if (nro != hbPath) {
+                hbPath = nro;
+                name = nro.empty() ? gameName(tid) : nroName(nro);
+                icon.clear();
+                shownTid = 0; // (shown again, signed in already)
+                plog("now: %s%s", name.c_str(), nro.empty() ? "" : " (homebrew)");
+            }
         }
         if (!gw.isOpen() && t >= retryAt) { // nothing started without room to spare (HOME itself needs it)
             void* probe = std::malloc(3u << 20);
@@ -532,7 +624,7 @@ inline void threadFunc(void*) {
                 continue;
             }
             plog("status: %s; getting the game's icon", status.c_str());
-            if (icon.empty()) icon = gameIcon(cfg, tid);
+            if (icon.empty()) icon = hbPath.empty() ? gameIcon(cfg, tid) : homebrewIcon(cfg, name);
             plog("connecting to the gateway");
             if (!gw.open()) {
                 plog("the gateway didn't open");
@@ -546,7 +638,7 @@ inline void threadFunc(void*) {
             shownTid = 0;
         }
         if (beatEvery && shownTid != tid) { // signed in: another game now
-            if (icon.empty()) icon = gameIcon(cfg, tid);
+            if (icon.empty()) icon = hbPath.empty() ? gameIcon(cfg, tid) : homebrewIcon(cfg, name);
             gw.sendText("{\"op\":3,\"d\":" + presenceJson(cfg, status, name, icon, startMs) + "}");
             shownTid = tid;
         }
