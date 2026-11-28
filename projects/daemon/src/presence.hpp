@@ -486,9 +486,10 @@ inline std::string nroName(const std::string& path) {
     return name;
 }
 
-// Its picture: one uploaded to the Discord application (Rich Presence > Art Assets) under its name
-// ("ULTRAKILL - NX" is ultrakill_nx), else the general "homebrew" one, else none. The list of
-// uploaded pictures is public; asked again every 5 minutes.
+// A picture uploaded to the Discord application (Rich Presence > Art Assets) under the game's or
+// .nro's name ("ULTRAKILL - NX" is ultrakill_nx, "MagicMonkei" magicmonkei) comes first, for games
+// too (an NSP the icon site doesn't know); homebrew without one gets the general "homebrew" one.
+// The list of uploaded pictures is public; asked again every 5 minutes.
 inline std::string assetKey(const std::string& name) {
     std::string key;
     for (unsigned char ch : name) {
@@ -498,7 +499,7 @@ inline std::string assetKey(const std::string& name) {
     while (!key.empty() && key.back() == '_') key.pop_back();
     return key;
 }
-inline std::string homebrewIcon(const Config& cfg, const std::string& name) {
+inline std::string uploadedIcon(const Config& cfg, const std::string& name, bool homebrew) {
     static std::string list;
     static u64 askedAt = 0;
     if (cfg.appId.empty()) return {};
@@ -512,7 +513,7 @@ inline std::string homebrewIcon(const Config& cfg, const std::string& name) {
                                 || list.find("\"name\":\"" + key + "\"") != std::string::npos);
     };
     const std::string key = assetKey(name);
-    return has(key) ? key : has("homebrew") ? std::string("homebrew") : std::string();
+    return has(key) ? key : homebrew && has("homebrew") ? std::string("homebrew") : std::string();
 }
 
 inline std::string presenceJson(const Config& cfg, const std::string& status, const std::string& name, const std::string& icon,
@@ -624,7 +625,8 @@ inline void threadFunc(void*) {
                 continue;
             }
             plog("status: %s; getting the game's icon", status.c_str());
-            if (icon.empty()) icon = hbPath.empty() ? gameIcon(cfg, tid) : homebrewIcon(cfg, name);
+            if (icon.empty()) icon = uploadedIcon(cfg, name, !hbPath.empty());
+            if (icon.empty() && hbPath.empty()) icon = gameIcon(cfg, tid);
             plog("connecting to the gateway");
             if (!gw.open()) {
                 plog("the gateway didn't open");
@@ -638,7 +640,8 @@ inline void threadFunc(void*) {
             shownTid = 0;
         }
         if (beatEvery && shownTid != tid) { // signed in: another game now
-            if (icon.empty()) icon = hbPath.empty() ? gameIcon(cfg, tid) : homebrewIcon(cfg, name);
+            if (icon.empty()) icon = uploadedIcon(cfg, name, !hbPath.empty());
+            if (icon.empty() && hbPath.empty()) icon = gameIcon(cfg, tid);
             gw.sendText("{\"op\":3,\"d\":" + presenceJson(cfg, status, name, icon, startMs) + "}");
             shownTid = tid;
         }
