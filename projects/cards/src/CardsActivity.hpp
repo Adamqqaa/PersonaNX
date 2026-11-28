@@ -618,6 +618,9 @@ private:
     }
     // An Album video playing in the viewer (A): its frames go through three textures in turn.
     std::unique_ptr<VideoPlayer> m_video;
+    std::future<std::string> m_videoCopyJob; // a video in console memory, being copied out to play (albumVideoFile)
+    int m_videoCopyAt = -1;                  // the Album's picture it's for
+    void playVideoFile(const std::string& path);
     std::unique_ptr<nxui::Texture> m_videoTex[3];
     int m_videoTexAt = -1;
     std::vector<std::uint8_t> m_videoPx;

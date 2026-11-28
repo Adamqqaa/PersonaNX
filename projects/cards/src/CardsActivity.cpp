@@ -3489,13 +3489,24 @@ void CardsActivity::drawGalleryAsk(nxui::Renderer& r) {
 void CardsActivity::startVideo() {
     if (!m_galleryAll || m_galleryAt < 0 || m_galleryAt >= static_cast<int>(m_galleryAll->size())) return;
     const AlbumShot& shot = (*m_galleryAll)[(size_t)m_galleryAt];
-    if (shot.path.empty()) { // (in the console's memory: the Album service has it, not as a file)
-        say("This video is on the console's memory: only videos on the SD card play here.");
+    if (shot.path.empty()) { // in the console's memory: copied out to the SD card first (a moment), then it plays
+        if (m_videoCopyJob.valid()) return;
+        stopVideo();
+        m_videoCopyAt = m_galleryAt;
+        m_videoCopyJob = std::async(std::launch::async, [shot]() {
+            offScreenCore();
+            return albumVideoFile(shot);
+        });
+        say("Getting the video from the console's memory...");
         return;
     }
+    playVideoFile(shot.path);
+}
+
+void CardsActivity::playVideoFile(const std::string& path) {
     stopVideo();
     m_video = std::make_unique<VideoPlayer>();
-    if (!m_video->open(shot.path)) {
+    if (!m_video->open(path)) {
         m_video.reset();
         say("That video didn't play.");
         return;
@@ -9547,6 +9558,11 @@ void CardsActivity::onUpdate(float dt) {
     if (m_friendCodeJob.valid() && m_friendCodeJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         m_friendCode = m_friendCodeJob.get();
 #endif
+    if (m_videoCopyJob.valid() && m_videoCopyJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        const std::string file = m_videoCopyJob.get();
+        if (file.empty()) say("That video couldn't be read from the console's memory.");
+        else if (m_galleryView && m_galleryAt == m_videoCopyAt && !m_video) playVideoFile(file); // (still looking at it)
+    }
     if (m_reportJob.valid() && m_reportJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         const long status = m_reportJob.get();
         say(status == 200   ? "Sent. Thank you! The HomeNX team sees it in #log-reports."

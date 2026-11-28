@@ -1240,6 +1240,39 @@ std::vector<std::uint8_t> albumBytes(const AlbumShot& shot, bool thumbnail) {
     return out;
 }
 
+// A video in the console's memory has no file the player can open: the Album service hands it
+// over as a stream, read in 256 KB pieces (its rule) into one file on the SD card, used again for
+// the next one. Empty: it couldn't be read.
+std::string albumVideoFile(const AlbumShot& shot) {
+    if (!shot.path.empty()) return shot.path;
+    if (!shot.inService || !shot.video || R_FAILED(capsaInitialize())) return {};
+    CapsAlbumFileId id;
+    std::memcpy(&id, shot.id.data(), sizeof(id));
+    const std::string path = "sdmc:/config/CardsNX/cache/album-video.mp4";
+    bool ok = false;
+    u64 stream = 0, size = 0;
+    if (R_SUCCEEDED(capsaOpenAlbumMovieStream(&stream, &id))) {
+        std::error_code ec;
+        std::filesystem::create_directories("sdmc:/config/CardsNX/cache", ec);
+        FILE* f = R_SUCCEEDED(capsaGetAlbumMovieStreamSize(stream, &size)) && size > 0 ? std::fopen(path.c_str(), "wb") : nullptr;
+        if (f) {
+            constexpr u64 kPiece = 0x40000;
+            std::vector<std::uint8_t> piece(kPiece);
+            ok = true;
+            for (u64 at = 0; ok && at < size; at += kPiece) {
+                u64 got = 0;
+                const size_t n = static_cast<size_t>(std::min(kPiece, size - at)); // (past the end it's zeros)
+                ok = R_SUCCEEDED(capsaReadMovieDataFromAlbumMovieReadStream(stream, static_cast<s64>(at), piece.data(), kPiece, &got))
+                  && std::fwrite(piece.data(), 1, n, f) == n;
+            }
+            ok = std::fclose(f) == 0 && ok;
+        }
+        capsaCloseAlbumMovieStream(stream);
+    }
+    capsaExit();
+    return ok ? path : std::string();
+}
+
 std::string albumPictureFile(const AlbumShot& shot) {
     if (!shot.path.empty()) return shot.path;
     const std::vector<std::uint8_t> jpeg = albumBytes(shot, false);

@@ -158,6 +158,7 @@ struct AlbumShot {
 };
 std::vector<AlbumShot> listAlbum();                                          // all of it, newest first
 std::vector<std::uint8_t> albumBytes(const AlbumShot& shot, bool thumbnail); // the whole JPEG, or its thumbnail
+std::string albumVideoFile(const AlbumShot& shot);   // a video to play (console memory: copied out to one cache file on the SD card)
 std::string albumPictureFile(const AlbumShot& shot);                         // a file to use (console memory: copied to the SD card)
 bool deleteAlbumShot(const AlbumShot& shot);
 // The HTTP status SteamGridDB answers this key with (200: it works; 401: refused; 0: no answer).
