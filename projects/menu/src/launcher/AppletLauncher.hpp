@@ -66,7 +66,7 @@ public:
     // while the game loads); closeForLaunch() then exits. false = not sent.
     bool requestLaunch(uint64_t titleId, AccountUid uid);
     void closeForLaunch();
-    void resumeApplication();
+    bool resumeApplication();
     void terminateApplication();
 
     void checkRunningApplication();

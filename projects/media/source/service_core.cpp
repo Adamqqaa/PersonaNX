@@ -138,6 +138,12 @@ void ServiceCore::publishPlaybackOptions(bool shuffle, uint32_t repeat, uint64_t
   changedLocked(now);
 }
 
+void ServiceCore::publishAutoAdvance(bool enabled, uint64_t monotonicMs) {
+  std::scoped_lock lock(mutex);
+  setFlagLocked(SwitubeStatusFlag_AutoAdvance, enabled);
+  changedLocked(monotonicMs);
+}
+
 void ServiceCore::publishVolume(uint32_t volumePermille, uint64_t monotonicMs) {
   std::scoped_lock lock(mutex);
   status.volume_permille = std::min(volumePermille, 1000u);
@@ -236,6 +242,7 @@ bool ServiceCore::isControlCommand(SwitubeIpcCommand command) {
     case SwitubeIpcCommand_PlayPause:
     case SwitubeIpcCommand_Play:
     case SwitubeIpcCommand_Pause:
+    case SwitubeIpcCommand_Resume:
     case SwitubeIpcCommand_Next:
     case SwitubeIpcCommand_Previous:
     case SwitubeIpcCommand_SetVolume:
@@ -243,6 +250,8 @@ bool ServiceCore::isControlCommand(SwitubeIpcCommand command) {
     case SwitubeIpcCommand_SetShuffle:
     case SwitubeIpcCommand_SetRepeatMode:
     case SwitubeIpcCommand_SetAudioQuality:
+    case SwitubeIpcCommand_SetAutoAdvance:
+    case SwitubeIpcCommand_RemoveQueueItem:
       return true;
     default:
       return false;
@@ -252,6 +261,8 @@ bool ServiceCore::isControlCommand(SwitubeIpcCommand command) {
 SwitubeControlResult ServiceCore::validate(SwitubeIpcCommand command,
                                            uint32_t value) {
   if (command == SwitubeIpcCommand_SetVolume && value > 1000)
+    return SwitubeControlResult_InvalidArgument;
+  if (command == SwitubeIpcCommand_SetAutoAdvance && value > 1)
     return SwitubeControlResult_InvalidArgument;
   return SwitubeControlResult_Ok;
 }

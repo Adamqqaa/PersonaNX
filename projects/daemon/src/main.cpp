@@ -17,6 +17,8 @@ namespace diag = switchu::diagnostic;
 #include "app_manager.hpp"
 #include "ecs.hpp"
 #include "library_applet_runner.hpp"
+#include "lifecycle.hpp"
+#include "launch_resources.hpp"
 #include "menu_launcher.hpp"
 #include "media_service.hpp"
 #include "system_action_queue.hpp"
@@ -229,6 +231,7 @@ static std::atomic<bool> g_eventGcMountFailure{false};
 static std::atomic<bool> g_batteryRefreshPending{true};
 static std::atomic<Result> g_eventGcMountRc{0};
 static bool g_initialEventSkipped = false;
+static bool g_bootCatalogDeferred = false;
 static int  g_eventPollCountdown  = 0;
 static int  g_eventPollsRemaining = 0;
 // Polling application views touches enough NS state to stutter the menu. Keep
@@ -880,6 +883,7 @@ static void logHomeState(const char* source, const char* stage) {
                           daemon::menu_la::hasHolder() ? 1 : 0,
                           daemon::menu_la::isActive() ? 1 : 0,
                           g_foregroundAppletActive ? 1 : 0);
+
 }
 
 // The game may own the screen: in the foreground, or started in the background
@@ -935,12 +939,12 @@ static void stopHomebrewPlayClock() {
         g_homebrewCountLaunch = false;
 }
 
-static void beginHomebrewPlaySession() {
-    g_homebrewPlayPath.clear();
-    std::getline(std::ifstream("sdmc:/config/SwitchU/hbl_next.txt"), g_homebrewPlayPath);
-    if (g_homebrewPlayPath == "hbmenu") {
-        g_homebrewPlayPath = "sdmc:/hbmenu.nro";
-    } else if (g_homebrewPlayPath == "sphaira") {
+static std::string requestedHomebrewPath() {
+    std::string target;
+    std::getline(std::ifstream("sdmc:/config/SwitchU/hbl_next.txt"), target);
+    if (target == "hbmenu") {
+        target = "sdmc:/hbmenu.nro";
+    } else if (target == "sphaira") {
         std::string configuredPath;
         std::getline(std::ifstream("sdmc:/config/SwitchU/sphaira_path.txt"), configuredPath);
         for (const std::string& path : {std::string("sdmc:/switch/SwitchU/bin/sphaira.nro"),
@@ -948,13 +952,18 @@ static void beginHomebrewPlaySession() {
                                        std::string("sdmc:/switch/sphaira.nro")}) {
             std::error_code ec;
             if (std::filesystem::is_regular_file(path, ec)) {
-                g_homebrewPlayPath = path;
+                target = path;
                 break;
             }
         }
     }
-    if (g_homebrewPlayPath.rfind("sdmc:/", 0) != 0)
-        g_homebrewPlayPath.clear();
+    if (target.rfind("sdmc:/", 0) != 0)
+        target.clear();
+    return target;
+}
+
+static void beginHomebrewPlaySession() {
+    g_homebrewPlayPath = requestedHomebrewPath();
     g_homebrewCountLaunch = true;
 }
 
@@ -982,7 +991,13 @@ static Result launchPendingHomeMenu() {
         std::getline(std::ifstream("sdmc:/config/SwitchU/frontend.txt"), frontend);
         if (frontend.rfind("cards", 0) != 0
             || std::filesystem::exists("sdmc:/config/SwitchU/homebrew_close_on_home", closeEc))
-            closeHomebrewApp("home");
+        {
+            diag::begin("APP", "Close homebrew host on HOME BEGIN");
+            const bool closed = closeHomebrewApp("home");
+            diag::log(closed ? diag::Level::Info : diag::Level::Warn, "APP",
+                      closed ? "Homebrew host closed" : "Homebrew host close incomplete");
+            diag::stage.store("daemon main loop");
+        }
     }
 
     const char* source = g_pendingHomeMenuSource ? g_pendingHomeMenuSource : "home";
@@ -1088,6 +1103,9 @@ static void startSleepSequence(const char* source) {
     if (g_sleepInProgress)
         return;
     diag::log(diag::Level::Info, "POWER", "Sleep entry");
+    daemon::lifecycle::manager().record(daemon::lifecycle::Event::Sleep,
+        armGetSystemTick(), daemon::lifecycle::Component::Daemon,
+        daemon::lifecycle::State::Suspended);
     diag::stage.store(nullptr);
     g_sleepInProgress = true;
     stopHomebrewPlayClock();
@@ -1101,6 +1119,9 @@ static void startSleepSequence(const char* source) {
     switchu::FileLog::log("[power] StartSleepSequence rc=0x%X", rc);
     if (R_FAILED(rc)) {
         g_sleepInProgress = false;
+        daemon::lifecycle::manager().record(daemon::lifecycle::Event::Wake,
+            armGetSystemTick(), daemon::lifecycle::Component::Daemon,
+            daemon::lifecycle::State::Active, rc);
         noteSleep('W');
         diag::log(diag::Level::Info, "POWER", "Sleep ended");
         if (g_homebrewAppletRunning || daemon::app::hasForeground()) startHomebrewPlayClock();
@@ -1170,6 +1191,8 @@ static void startPowerSequence(const char* source, smi::SystemMessage action) {
 static void openMenuFromHome(const char* source) {
     const uint64_t homeStartedAt = armGetSystemTick();
     logHomeState(source, "request");
+    if (g_homebrewHostTitleId || g_homebrewAppletRunning)
+        diag::log(diag::Level::Info, "SMI", "HOME pressed during homebrew");
     cancelViewPolling("home");
 
     if (g_sleepInProgress) return;
@@ -1324,6 +1347,9 @@ static void finishSleepSequence() {
     if (g_sleepInProgress.exchange(false)) {
         noteSleep('W');
         diag::log(diag::Level::Info, "POWER", "Sleep ended");
+        daemon::lifecycle::manager().record(daemon::lifecycle::Event::Wake,
+            armGetSystemTick(), daemon::lifecycle::Component::Daemon,
+            daemon::lifecycle::State::Active);
     }
     switchu::FileLog::log("[power] wake");
     g_batteryRefreshPending.store(true);
@@ -1380,6 +1406,9 @@ static bool handleAppletMessages() {
         if (!g_systemHasForeground)
             g_pendingHomeMenuRetryAt = 0;
         g_systemHasForeground = true;
+        daemon::lifecycle::manager().record(daemon::lifecycle::Event::HomeForeground,
+            armGetSystemTick(), daemon::lifecycle::Component::HomeMenu,
+            daemon::lifecycle::State::Active);
         break;
 
         case 2:
@@ -1388,6 +1417,9 @@ static bool handleAppletMessages() {
         // state, so there is no extra holder to clean up here.
         switchu::FileLog::log("[ae] -> ChangeIntoBackground");
         g_systemHasForeground = false;
+        daemon::lifecycle::manager().record(daemon::lifecycle::Event::HomeBackground,
+            armGetSystemTick(), daemon::lifecycle::Component::HomeMenu,
+            daemon::lifecycle::State::Background);
         break;
 
         case 20:
@@ -1533,6 +1565,34 @@ static Result launchLibraryApplet(AppletId id, const char* name,
     if (reportStage) reportStage("request foreground", fgRc);
     g_foregroundAppletActive = true;
     g_pendingForegroundAppletHome = false;
+    if (reportStage && daemon::app::isRunning()) {
+        // A launchable holder does not establish that the daemon has focus.
+        // Process AM's ownership notification before starting the replacement.
+        const auto start = armGetSystemTick();
+        constexpr uint64_t timeout = 2'000'000'000ULL;
+        Result rc = fgRc;
+        while (R_SUCCEEDED(rc) && !g_systemHasForeground) {
+            const auto elapsed = armTicksToNs(armGetSystemTick() - start);
+            if (elapsed >= timeout) {
+                rc = KERNELRESULT(TimedOut);
+                break;
+            }
+            Event* messages = appletGetMessageEvent();
+            if (!messages) {
+                rc = MAKERESULT(Module_Libnx, LibnxError_NotInitialized);
+                break;
+            }
+            rc = eventWait(messages, timeout - elapsed);
+            if (R_SUCCEEDED(rc)) handleAppletMessages();
+            if (g_sleepInProgress || consumeForegroundAppletHomeRequest())
+                rc = MAKERESULT(Module_Libnx, LibnxError_LibAppletBadExit);
+        }
+        reportStage("foreground confirmed", rc);
+        if (R_FAILED(rc)) {
+            g_foregroundAppletActive = false;
+            return rc;
+        }
+    }
     daemon::LibraryAppletInput input{inData, inDataSize};
     const daemon::LibraryAppletRequest request{
         .id = id,
@@ -1998,6 +2058,12 @@ static bool handleMenuCommand() {
     case smi::SystemMessage::MenuReady:
         switchu::FileLog::log("[smi] menu ready");
         g_lastOperationFailure = {};
+        if (g_bootCatalogDeferred) {
+            g_bootCatalogDeferred = false;
+            g_initialEventSkipped = true;
+            armCatalogHold(kCatalogHoldAfterMenuLaunchNs);
+            g_appCatalogRefreshPending.store(true);
+        }
         g_batteryRefreshPending.store(true);
         // The menu is up: the catch-up view polls behind a game's record event
         // are pure ns traffic over its first seconds (the menu reads the view
@@ -2044,12 +2110,267 @@ static void restoreHomeAfterHomebrew() {
 }
 
 static void logHomebrewHandoff(const char* stage, Result rc) {
+    namespace life = daemon::lifecycle;
+    auto& lifecycle = life::manager();
+    if (std::strcmp(stage, "applet start") == 0 && R_SUCCEEDED(rc))
+        lifecycle.record(life::Event::AppletStarted, armGetSystemTick(),
+                         life::Component::Applet, life::State::Active);
+    if (std::strcmp(stage, "menu released") == 0) {
+        life::Record records[life::Manager::Capacity];
+        const auto count = lifecycle.copyHistory(records, life::Manager::Capacity);
+        if (FILE* history = std::fopen("sdmc:/config/SwitchU/lifecycle-launch.log", "w")) {
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto& entry = records[i];
+                std::fprintf(history, "%llu event=%u component=%u state=%u rc=0x%X\n",
+                    static_cast<unsigned long long>(entry.tick), unsigned(entry.event),
+                    unsigned(entry.component), unsigned(entry.state), entry.detail);
+            }
+            std::fclose(history);
+        }
+        commitSdCard("homebrew applet handoff");
+    }
     if (FILE* file = std::fopen("sdmc:/config/SwitchU/homebrew-applet.log", "a")) {
         std::fprintf(file, "%llu %s game=%016llX foreground=%d rc=0x%X\n",
             (unsigned long long)armGetSystemTick(), stage,
             (unsigned long long)daemon::app::suspendedTitleId(), g_systemHasForeground, rc);
         std::fclose(file);
     }
+}
+
+// Accessed on the daemon main thread. Each holder owns the modules it stopped.
+struct LaunchResourceProfile {
+    const char* name;
+    const char* policyPath;
+    u32 group;
+    const char* suspendPath = nullptr;
+    u64 launchingId = 0;
+    u64 stopped[128]{};
+    size_t count = 0;
+    bool dmnt = false, shell = false;
+    bool suspendPolicyActive = false;
+    static constexpr Result absent = MAKERESULT(15, 1);
+
+    void log(const char* stage, Result rc) {
+        if (group == 2 && std::strcmp(name, "applet") == 0)
+            logHomebrewHandoff(stage, rc);
+        else {
+            char line[140];
+            std::snprintf(line, sizeof(line), "%s %s", name, stage);
+            diag::log(R_FAILED(rc) ? diag::Level::Warn : diag::Level::Info,
+                      "RESOURCE", line, rc);
+        }
+    }
+
+    void report(u64 id, const char* action, Result rc) {
+        char stage[80];
+        std::snprintf(stage, sizeof(stage), "%016llX %s", (unsigned long long)id, action);
+        log(stage, rc);
+    }
+
+    struct Usage { u64 used, limit; };
+    u64 initialUsed = 0;
+    bool haveBaseline = false;
+
+    Result query(LimitableResource resource, Usage& out) {
+        struct { u32 group, resource; } in{group, static_cast<u32>(resource)};
+        return serviceDispatchInOut(pmdmntGetServiceSession(), 65001, in, out);
+    }
+
+    Result check(u64 required) {
+        for (auto resource : {LimitableResource_Memory, LimitableResource_Threads}) {
+            Usage out{};
+            Result rc = query(resource, out);
+            if (R_FAILED(rc)) return rc;
+            if (resource == LimitableResource_Memory) {
+                initialUsed = out.used;
+                haveBaseline = true;
+            }
+            const u64 free = out.limit - std::min(out.limit, out.used);
+            const u64 needed = resource == LimitableResource_Memory ? required : 1;
+            char stage[120];
+            std::snprintf(stage, sizeof(stage), "%s free=%llu minimum=%llu",
+                resource == LimitableResource_Memory ? "bytes" : "threads",
+                (unsigned long long)free, (unsigned long long)needed);
+            log(stage, 0);
+            if (free < needed) return KERNELRESULT(OutOfResource);
+        }
+        return 0;
+    }
+
+    Result prepare(u64 required) {
+        suspendPolicyActive = false;
+        std::ifstream policy(policyPath);
+        u64 reserveMiB = 0;
+        if (policy.is_open() && (!(policy >> reserveMiB) || reserveMiB > UINT32_MAX))
+            return MAKERESULT(Module_Libnx, LibnxError_BadInput);
+        required += reserveMiB << 20;
+        u64 suspendIds[128]{};
+        size_t suspendCount = 0;
+        std::ifstream suspend;
+        if (suspendPath) suspend.open(suspendPath);
+        std::string token;
+        while (suspend >> std::setw(17) >> token) {
+            if (token.size() != 16 || token.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
+                suspendPolicyActive = suspend.is_open();
+                return MAKERESULT(Module_Libnx, LibnxError_BadInput);
+            }
+            if (suspendCount < std::size(suspendIds))
+                suspendIds[suspendCount++] = std::strtoull(token.c_str(), nullptr, 16);
+        }
+        suspendPolicyActive = suspend.is_open() && suspendCount != 0;
+        Result rc = pmdmntInitialize();
+        if (R_FAILED(rc)) return (policy.is_open() || suspendPolicyActive) ? rc : 0;
+        dmnt = true;
+        rc = check(required);
+        if (rc != KERNELRESULT(OutOfResource) && !suspendPolicyActive) {
+            // Older service versions may lack AtmosphereGetCurrentLimitInfo.
+            if (R_FAILED(rc)) log("resource query unavailable", rc);
+            return policy.is_open() ? rc : 0;
+        }
+        const u64 start = armGetSystemTick();
+        constexpr u64 budgetNs = 2'000'000'000ULL;
+        auto stopModule = [&](u64 id, bool force) -> Result {
+            if (armTicksToNs(armGetSystemTick() - start) >= budgetNs)
+                return KERNELRESULT(TimedOut);
+            char path[100];
+            std::snprintf(path, sizeof(path), "sdmc:/atmosphere/contents/%016llx/toolbox.json",
+                          (unsigned long long)id);
+            std::error_code ec;
+            if (id == launchingId || id == smi::kMenuTakeoverProgramId || id == daemon::app::suspendedTitleId() ||
+                (id >= 0x0100000000000000ULL && id <= 0x0100000000001FFFULL) ||
+                !std::filesystem::is_regular_file(path, ec)) {
+                if (force) return MAKERESULT(Module_Libnx, LibnxError_NotFound);
+                return 0;
+            }
+            if (count == sizeof(stopped) / sizeof(stopped[0])) return KERNELRESULT(OutOfResource);
+            if (!shell) {
+                Result openRc = pmshellInitialize();
+                if (R_FAILED(openRc)) return openRc;
+                shell = true;
+            }
+            u64 pid = 0;
+            Result stopRc = pmdmntGetProcessId(&pid, id);
+            if (stopRc == absent) return 0;
+            if (R_FAILED(stopRc)) return stopRc;
+            stopRc = pmshellTerminateProcess(pid);
+            report(id, "stop requested", stopRc);
+            if (R_FAILED(stopRc)) return stopRc;
+            stopped[count++] = id;
+            for (unsigned attempt = 0; attempt < 50; ++attempt) {
+                stopRc = pmdmntGetProcessId(&pid, id);
+                if (stopRc == absent) break;
+                if (R_FAILED(stopRc)) return stopRc;
+                if (armTicksToNs(armGetSystemTick() - start) >= budgetNs)
+                    return KERNELRESULT(TimedOut);
+                svcSleepThread(20000000);
+            }
+            if (stopRc != absent) return KERNELRESULT(TimedOut);
+            report(id, "exited", 0);
+            return 0;
+        };
+        for (size_t i = 0; i < suspendCount; ++i) {
+            rc = stopModule(suspendIds[i], true);
+            if (R_FAILED(rc)) return rc;
+        }
+        rc = check(required);
+        if (rc != KERNELRESULT(OutOfResource)) return rc;
+        while (policy >> std::setw(17) >> token) {
+            if (token.size() != 16 || token.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+                return MAKERESULT(Module_Libnx, LibnxError_BadInput);
+            const u64 id = std::strtoull(token.c_str(), nullptr, 16);
+            rc = stopModule(id, false);
+            if (R_FAILED(rc)) return rc;
+            rc = check(required);
+            if (rc != KERNELRESULT(OutOfResource)) return rc;
+        }
+        return KERNELRESULT(OutOfResource);
+    }
+
+    void restore() {
+        while (count) {
+            const u64 id = stopped[--count];
+            u64 pid = 0;
+            Result rc = pmdmntGetProcessId(&pid, id);
+            if (rc == absent) {
+                NcmProgramLocation location{id, NcmStorageId_None, {}};
+                rc = pmshellLaunchProgram(0, &location, &pid);
+            }
+            report(id, "restore", rc);
+        }
+        if (shell) pmshellExit();
+        if (dmnt) pmdmntExit();
+        dmnt = shell = haveBaseline = false;
+    }
+};
+
+namespace switchu::daemon::resources {
+static LaunchResourceProfile home{"HOME", "sdmc:/config/SwitchU/home-resources.conf", 2,
+                                  "sdmc:/config/SwitchU/home-suspend.conf"};
+static LaunchResourceProfile application{"application", "sdmc:/config/SwitchU/application-resources.conf", 1};
+static bool homePrepared = false;
+static Result homeResult = 0;
+
+Result prepareHome() {
+    if (!homePrepared) {
+        homePrepared = true;
+        // Smallest supported HOME heap rung, before allowing for code and stacks.
+        homeResult = home.prepare(96ULL << 20);
+        home.log("preparation", homeResult);
+    }
+    return homeResult;
+}
+
+bool homeSuspendPolicyActive() { return home.suspendPolicyActive; }
+
+void releaseHome() {
+    home.restore();
+    homePrepared = false;
+}
+
+// Bounded history across launches in this boot. Sample only on actual HOME transitions.
+struct Sample { u64 id, bytes; };
+static Sample history[32]{};
+static size_t nextSample = 0;
+
+void sampleApplication() {
+    if (!application.haveBaseline || !application.dmnt) return;
+    LaunchResourceProfile::Usage usage{};
+    if (R_FAILED(application.query(LimitableResource_Memory, usage)) ||
+        usage.used <= application.initialUsed) return;
+    const u64 bytes = usage.used - application.initialUsed;
+    for (auto& sample : history) {
+        if (sample.id == application.launchingId) {
+            sample.bytes = std::max(sample.bytes, bytes);
+            return;
+        }
+    }
+    history[nextSample] = {application.launchingId, bytes};
+    nextSample = (nextSample + 1) % std::size(history);
+}
+
+Result prepareApplication(u64 programId) {
+    application.launchingId = programId;
+    u64 required = 1;
+    for (const auto& sample : history)
+        if (sample.id == programId) required = std::max(required, sample.bytes);
+    Result rc = application.prepare(required);
+    application.log("preparation", rc);
+    return rc;
+}
+
+void releaseApplication() { application.restore(); }
+}
+
+static u64 requestedNroMemory() {
+    u64 required = 1;
+        if (FILE* file = std::fopen(requestedHomebrewPath().c_str(), "rb")) {
+            NroHeader header{};
+            if (std::fseek(file, sizeof(NroStart), SEEK_SET) == 0 &&
+                std::fread(&header, sizeof(header), 1, file) && header.magic == NROHEADER_MAGIC)
+                required += static_cast<u64>(header.size) + header.bss_size;
+            std::fclose(file);
+        }
+    return required;
 }
 
 static bool handleAction(daemon::SystemAction& action) {
@@ -2144,28 +2465,28 @@ static bool handleAction(daemon::SystemAction& action) {
         }
 
         case daemon::SystemActionType::LaunchHomebrewApplet: {
+            daemon::lifecycle::manager().record(daemon::lifecycle::Event::AppletLaunchRequested,
+                armGetSystemTick(), daemon::lifecycle::Component::Applet,
+                daemon::lifecycle::State::Loading);
             constexpr uint64_t programId = smi::kMenuTakeoverProgramId;
             const auto suspendedPath = g_homebrewPlayPath;
             const bool suspendedLaunch = g_homebrewCountLaunch;
             logHomebrewHandoff("menu released", 0);
             // AM's launchable event is authoritative even when the foreground
             // notification was consumed while the previous menu holder exited.
-            Result rc = daemon::registerExternalContent(programId, "/switch/SwitchU/bin/hbl-applet");
-            logHomebrewHandoff("loader registration", rc);
+            LaunchResourceProfile profile{"applet", "sdmc:/config/SwitchU/applet-resources.conf", 2};
+            Result rc = profile.prepare(requestedNroMemory());
+            logHomebrewHandoff("resource preparation", rc);
+            if (R_SUCCEEDED(rc)) {
+                rc = daemon::registerExternalContent(programId, "/switch/SwitchU/bin/hbl-applet");
+                logHomebrewHandoff("loader registration", rc);
+            }
             if (R_SUCCEEDED(rc)) {
                 beginHomebrewPlaySession();
                 g_homebrewAppletRunning = true;
                 startHomebrewPlayClock();
-                const bool keepGame = daemon::app::isRunning();
-                Result lockRc = keepGame ? appletLockForeground() : 0;
-                if (keepGame) logHomebrewHandoff("lock foreground", lockRc);
-                if (R_SUCCEEDED(lockRc)) {
-                    rc = launchLibraryApplet(AppletId_LibraryAppletPhotoViewer, "Homebrew", nullptr, 0, 0, logHomebrewHandoff);
-                    if (keepGame)
-                        logHomebrewHandoff("unlock foreground", appletUnlockForeground());
-                } else {
-                    rc = lockRc;
-                }
+                rc = launchLibraryApplet(AppletId_LibraryAppletPhotoViewer, "Homebrew",
+                                         nullptr, 0, 0, logHomebrewHandoff);
                 logHomebrewHandoff("applet returned", rc);
                 stopHomebrewPlayClock();
                 g_homebrewAppletRunning = false;
@@ -2173,6 +2494,10 @@ static bool handleAction(daemon::SystemAction& action) {
                 g_homebrewCountLaunch = suspendedLaunch;
                 daemon::unregisterExternalContent(programId);
             }
+            profile.restore();
+            daemon::lifecycle::manager().record(daemon::lifecycle::Event::AppletReturned,
+                armGetSystemTick(), daemon::lifecycle::Component::Applet,
+                daemon::lifecycle::State::Unloaded, rc);
             recordOperationResult(action.requestId, smi::SystemMessage::LaunchHomebrewApplet, rc);
             if (!g_pendingHomeMenuLaunch && !g_sleepInProgress) {
                 const Result menuRc = relaunchMenuAfterApplet("Homebrew");
@@ -2472,6 +2797,9 @@ static void mainLoop() {
             const Result rc = appletRequestToGetForeground();
             g_pendingHomeMenuRetryAt = armGetSystemTick() + armNsToTicks(kHomeMenuRetryNs);
             switchu::FileLog::log("[%s] HOME foreground request rc=0x%X", g_pendingHomeMenuSource, rc);
+            if (g_homebrewHostTitleId)
+                diag::log(R_FAILED(rc) ? diag::Level::Warn : diag::Level::Info,
+                          "SMI", "Homebrew foreground handoff requested", rc, true);
         }
         didWork = true;
     }
@@ -2900,6 +3228,9 @@ static void stopControlCacheWorker() {
 
 int main(int argc, char* argv[]) {
     switchu::FileLog::log("[daemon] main() entry");
+    auto& lifecycle = daemon::lifecycle::manager();
+    lifecycle.transition(daemon::lifecycle::Component::Daemon,
+        daemon::lifecycle::State::Active, armGetSystemTick());
 
     ueventCreate(&g_mainWakeEvent, true);
     ueventCreate(&g_controlCacheWakeEvent, true);
@@ -2911,8 +3242,9 @@ int main(int argc, char* argv[]) {
     appletLoadAndApplyIdlePolicySettings();
     clearAutoAppletFlag();
 
+    g_bootCatalogDeferred = R_FAILED(daemon::resources::prepareHome());
     diag::begin("BOOT", "Application catalog BEGIN");
-    rebuildAppCatalog("boot");
+    if (!g_bootCatalogDeferred) rebuildAppCatalog("boot");
     diag::log(diag::Level::Info, "BOOT", "Application catalog END");
 
     diag::begin("THREAD", "Control cache worker start BEGIN");
@@ -2928,6 +3260,9 @@ int main(int argc, char* argv[]) {
     switchu::FileLog::log("[daemon] launching menu...");
     diag::begin("SMI", "Startup HOME launch BEGIN");
     rc = daemon::menu_la::launch(smi::MenuStartMode::StartupBoot, buildSystemStatus());
+    lifecycle.transition(daemon::lifecycle::Component::HomeMenu,
+        R_SUCCEEDED(rc) ? daemon::lifecycle::State::Active : daemon::lifecycle::State::Unloaded,
+        armGetSystemTick(), rc);
     diag::end("SMI", "Startup HOME launch END", rc);
     if (R_FAILED(rc))
         switchu::FileLog::log("[daemon] menu launch failed: 0x%X", rc);

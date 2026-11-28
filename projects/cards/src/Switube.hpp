@@ -19,7 +19,7 @@ namespace cards {
 class Switube {
 public:
     struct Now {
-        bool connected = false, active = false, playing = false, shuffle = false;
+        bool connected = false, active = false, playing = false, shuffle = false, autoAdvance = false, canSeek = false;
         bool online = false;
         int repeat = 0; // UI order: off, all, one (Switube's wire order differs)
         int progressMs = 0, durationMs = 0, volume = -1;
@@ -29,7 +29,7 @@ public:
         int queueIndex = -1;
         std::uint64_t at = 0;
     };
-    enum class Cmd { PlayPause, Next, Previous, Shuffle, Repeat, Volume, PlayQueued };
+    enum class Cmd { PlayPause, Pause, Resume, Next, Previous, Shuffle, Repeat, Volume, PlayQueued, Seek, RemoveQueued, AutoAdvance };
     enum class Browse { Home, Library, Search, Open, Back, Play, OnlineHome, OnlineSearch, OnlinePlay, OnlineDownload, OnlineQueue, Playlists, SavePlaylist };
     struct OnlineTrack {
         std::string title, artist, cover;
@@ -48,6 +48,7 @@ public:
     void stop();
     void setWatching(bool on);
     Now now() const;
+    bool copyIfChanged(Now& snapshot) const;
     void command(Cmd cmd, int value = 0);
     void browse(Browse cmd, std::uint64_t generation = 0, unsigned index = 0, std::string query = {});
     bool takePage(Page& page);

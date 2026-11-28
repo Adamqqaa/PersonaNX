@@ -327,6 +327,8 @@ private:
     float m_lockIn = 0.f, m_unlockT = -1.f; // opening it: 0 -> 1, then it's gone
     float m_lockIdle = 0.f;                 // locked and ignored for this long
     bool m_musicPausedForLock = false;      // the lock screen paused the music
+    bool m_switubePausedForLock = false;
+    bool m_switubePausePendingForLock = false;
     nxui::Font m_fLock, m_fLockDate;
     std::string m_date;
     void lock(bool shuffle = true); // (shuffle: a new wallpaper, if they rotate; not for a preview)
@@ -339,7 +341,7 @@ private:
     switchu::lockpw::Entry m_pw;
     void startPasswordSetup();
 #endif
-    bool closeEverything();
+    bool closeEverything(bool preserveMusicConnection = false);
 
     // Popups and screens.
     void openMenu(std::string title, std::vector<MenuItem> items);
@@ -349,7 +351,9 @@ private:
     bool m_musicOpen = false;
     float m_musicIn = 0.f, m_musicSpin = 0.f, m_musicBass = 0.f, m_musicListScroll = 0.f;
     int m_musicZone = 0, m_musicCol = 2, m_musicRow = 0; // zone 0 controls, 1 volume, 2 playlist
-    bool m_musicVolDrag = false;
+    bool m_musicVolDrag = false, m_musicSeekDrag = false, m_musicListDrag = false, m_musicListManualScroll = false;
+    float m_musicTouchStartY = 0.f, m_musicTouchLastY = 0.f;
+    int m_musicSeekTargetMs = -1;
     std::array<float, Audio::kBands> m_viz{};          // the bars, eased
     void updateMusic();
     bool musicTouch();
@@ -357,11 +361,11 @@ private:
     void musicControl(int col); // shuffle, previous, play / pause, next, repeat
     // Switube's background service in the music screen and Quick Settings.
     bool switubeOn() const;
-    bool homeMusic() const { return m_settings.music && !switubeOn(); }
+    bool homeMusic() const { return m_settings.music && !switubeOn() && !m_sp.playing; }
     void switubeDo(Switube::Cmd c, int value = 0);
     float switubePos() const;
     void updateSwitube();
-    void openSwitubeBrowse(bool online = true);
+    void openSwitubeBrowse(bool online = true, bool playlists = false);
     void showSwitubePage(const Switube::Page& page);
     void closePopup();
     std::function<void()> m_switubeTrackBack;

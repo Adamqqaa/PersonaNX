@@ -196,6 +196,9 @@ void BackgroundBackend::process(const ControlMessage& message) {
     case SwitubeIpcCommand_Pause:
       if (engine.getState() == PlaybackState::Playing) engine.playPause();
       break;
+    case SwitubeIpcCommand_Resume:
+      if (engine.getState() == PlaybackState::Paused) engine.playPause();
+      break;
     case SwitubeIpcCommand_Next:
       engine.next();
       break;

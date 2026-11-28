@@ -438,7 +438,7 @@ void Audio::fadeOut(int ms) {
 }
 
 bool Audio::paused() const {
-    return !m_open || !m_isPlaying || m_userPaused;
+    return !m_open || !m_isPlaying || m_userPaused || m_sysPaused;
 }
 
 void Audio::togglePause() {

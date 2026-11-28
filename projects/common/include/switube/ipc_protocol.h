@@ -59,6 +59,9 @@ typedef enum SwitubeIpcCommand {
     SwitubeIpcCommand_QueueOnlineTrack = 40,
     SwitubeIpcCommand_ListPlaylists = 41,
     SwitubeIpcCommand_SavePlaylist = 42,
+    SwitubeIpcCommand_SetAutoAdvance = 43,
+    SwitubeIpcCommand_RemoveQueueItem = 44,
+    SwitubeIpcCommand_Resume = 45,
 } SwitubeIpcCommand;
 
 typedef struct SwitubeIpcOnlineTrack {
@@ -107,6 +110,7 @@ typedef enum SwitubeStatusFlag {
     SwitubeStatusFlag_CanSeek = 1u << 5u,
     SwitubeStatusFlag_HasTrack = 1u << 6u,
     SwitubeStatusFlag_HighQuality = 1u << 7u,
+    SwitubeStatusFlag_AutoAdvance = 1u << 8u,
 } SwitubeStatusFlag;
 
 typedef enum SwitubeControlResult {

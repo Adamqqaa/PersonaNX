@@ -3,6 +3,7 @@
 #include <switchu/smi_helpers.hpp>
 #include <switchu/file_log.hpp>
 #include "ecs.hpp"
+#include "launch_resources.hpp"
 #include "library_applet_runner.hpp"
 #include <switch.h>
 #include <cstdio>
@@ -77,6 +78,7 @@ inline Result cleanupHolder() {
         g_holder = {};
         g_holderCreated = false;
     }
+    resources::releaseHome();
     g_active = false;
     g_commandEventInitialized = false;
     g_commandEventAvailable = false;
@@ -111,12 +113,19 @@ inline Result prepare() {
             return unregisterRc;
         g_externalRegistered = false;
     }
+    const Result resourceRc = resources::prepareHome();
+    if (R_FAILED(resourceRc) && resources::homeSuspendPolicyActive()) {
+        switchu::FileLog::log("[menu_la] configured HOME sysmodule suspension failed rc=0x%X", resourceRc);
+        resources::releaseHome();
+        return resourceRc;
+    }
     if (kEnableExternalContentLaunch) {
         const uint64_t registerStartedAt = armGetSystemTick();
         Result ecsRc = switchu::daemon::registerExternalContent(
             switchu::smi::kMenuTakeoverProgramId, "/switch/SwitchU/bin/menu");
         if (R_FAILED(ecsRc)) {
             switchu::FileLog::log("[menu_la] external content registration failed rc=0x%X", ecsRc);
+            resources::releaseHome();
             return ecsRc;
         }
         g_externalRegistered = true;
@@ -126,6 +135,7 @@ inline Result prepare() {
                                   / 1'000'000ULL));
     }
     const Result rc = create();
+    if (R_FAILED(rc)) resources::releaseHome();
     switchu::FileLog::log("[menu_la] prepare done rc=0x%X elapsed=%lums",
                           rc,
                           static_cast<unsigned long>(

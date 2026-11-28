@@ -91,13 +91,13 @@ extern "C" void __libnx_initheap(void) {
     // couldn't make its first texture (a black screen, 2026-11-10).
     size_t available = 0;
     u64 total = 0, used = 0;
-    if (R_SUCCEEDED(svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)) &&
-        R_SUCCEEDED(svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0)) && total > used)
-        available = static_cast<size_t>(total - used);
+    const bool measured = R_SUCCEEDED(svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)) &&
+        R_SUCCEEDED(svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0));
+    if (measured && total > used) available = static_cast<size_t>(total - used);
     constexpr size_t kHeadroom = 64u * 1024u * 1024u;
     const size_t ceiling = available > kHeadroom ? available - kHeadroom : 0;
     for (size_t requested : kHeapLadder) {
-        if (ceiling != 0 && requested > ceiling && requested > kHeapLadder[std::size(kHeapLadder) - 1]) continue;
+        if (measured && requested > ceiling && requested > kHeapLadder[std::size(kHeapLadder) - 1]) continue;
         const Result rc = svcSetHeapSize(&address, requested);
         if (R_SUCCEEDED(rc)) {
             granted = requested;

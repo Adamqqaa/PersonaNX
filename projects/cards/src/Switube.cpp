@@ -34,6 +34,8 @@ Switube::Now Switube::decode(const SwitubeIpcStatus& s, std::uint64_t tick) {
     n.active = (s.flags & SwitubeStatusFlag_HasTrack) != 0;
     n.playing = s.playback_state == SwitubePlaybackState_Playing;
     n.shuffle = (s.flags & SwitubeStatusFlag_Shuffle) != 0;
+    n.autoAdvance = (s.flags & SwitubeStatusFlag_AutoAdvance) != 0;
+    n.canSeek = (s.flags & SwitubeStatusFlag_CanSeek) != 0;
     n.repeat = (s.flags & SwitubeStatusFlag_RepeatOne) ? 2 : (s.flags & SwitubeStatusFlag_RepeatAll) ? 1 : 0;
     // Keep malformed or oversized values out of the UI's signed arithmetic.
     n.durationMs = static_cast<int>(std::min(s.duration_ms, std::uint32_t(INT32_MAX)));
@@ -98,6 +100,13 @@ Switube::Now Switube::now() const {
     std::lock_guard<std::mutex> lock(m_mu);
     return m_now;
 }
+bool Switube::copyIfChanged(Now& snapshot) const {
+    std::lock_guard lock(m_mu);
+    if (snapshot.at == m_now.at) return false;
+    snapshot = m_now;
+    return true;
+}
+
 void Switube::command(Cmd cmd, int value) {
     std::lock_guard<std::mutex> lock(m_mu);
     if (!m_watching) return;
@@ -205,8 +214,8 @@ void Switube::run() {
             browsing = startupPending = false;
             return true;
         };
-        if (!module && !connectModule() && (onlinePlayback || (haveRequest && request.browsing &&
-            (request.browse == Browse::Playlists || request.browse == Browse::SavePlaylist)))) {
+        if (!module && !connectModule() && haveRequest &&
+            (onlinePlayback || !request.browsing || !youtube.handles(request.browse))) {
             Result rc = pmshellInitialize();
             if (R_SUCCEEDED(rc)) {
                 NcmProgramLocation location{HOMENX_MUSIC_PROGRAM_ID, NcmStorageId_None, {}};
@@ -250,7 +259,7 @@ void Switube::run() {
             try {
                 page = youtube.browse(request.browse, request.generation, request.index, request.query);
             } catch (const std::exception& ex) {
-                error(std::string("YouTube Music request failed: ") + ex.what());
+                page = youtube.page(std::string("YouTube Music request failed: ") + ex.what());
             }
             if (!m_onlineAbort && page.online) {
                 std::lock_guard lock(m_mu);
@@ -260,7 +269,8 @@ void Switube::run() {
             browsing = false;
             continue;
         }
-#endif
+        if (!module) continue;
+#else
         if (!serviceIsActive(&service)) {
             // Atmosphère SM command 65100 checks registration without waiting
             // for the service to start. GetService can block on an absent port.
@@ -313,6 +323,7 @@ void Switube::run() {
                 continue;
             }
         }
+#endif
         SwitubeIpcStatus status{};
         Result rc = serviceDispatchOut(&service, SwitubeIpcCommand_GetStatus, status);
         if (R_FAILED(rc)) { failed(rc); continue; }
@@ -356,11 +367,16 @@ void Switube::run() {
 #endif
                         continue;
                     case Cmd::PlayPause: cmd = SwitubeIpcCommand_PlayPause; break;
+                    case Cmd::Pause: cmd = SwitubeIpcCommand_Pause; break;
+                    case Cmd::Resume: cmd = SwitubeIpcCommand_Resume; break;
                     case Cmd::Next: cmd = SwitubeIpcCommand_Next; break;
                     case Cmd::Previous: cmd = SwitubeIpcCommand_Previous; break;
                     case Cmd::Shuffle: cmd = SwitubeIpcCommand_SetShuffle; value = !n.shuffle; input = true; break;
                     case Cmd::Repeat: cmd = SwitubeIpcCommand_SetRepeatMode; value = repeatWire((n.repeat + 1) % 3); input = true; break;
                     case Cmd::Volume: cmd = SwitubeIpcCommand_SetVolume; value = std::clamp(request.value, 0, 100) * 10; input = true; break;
+                    case Cmd::Seek: cmd = SwitubeIpcCommand_Seek; value = std::max(0, request.value); input = true; break;
+                    case Cmd::RemoveQueued: cmd = SwitubeIpcCommand_RemoveQueueItem; value = std::max(0, request.value); input = true; break;
+                    case Cmd::AutoAdvance: cmd = SwitubeIpcCommand_SetAutoAdvance; value = !n.autoAdvance; input = true; break;
                 }
                 rc = input ? serviceDispatchIn(&service, cmd, value) : serviceDispatch(&service, cmd);
             }

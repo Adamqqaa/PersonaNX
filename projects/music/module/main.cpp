@@ -107,6 +107,7 @@ class Music {
     uint64_t generation = 0;
     unsigned index = 0;
     bool shuffle = false;
+    bool autoAdvance = false;
     u32 repeat = SwitubeRepeatMode_Off;
     std::atomic<bool> completed{false};
 
@@ -222,6 +223,7 @@ class Music {
         }
         index = selected;
         player.play(stream.url, stream.approxDurationMs ? stream.approxDurationMs : track.durationMs, stream.contentLength);
+        core.publishSeekable(true, milliseconds());
         core.publishTrack(track.title, track.artist, "", milliseconds());
         core.publishQueue(index, queue.size(), milliseconds());
     }
@@ -233,6 +235,26 @@ class Music {
             play(queue, (index + 1 + armGetSystemTick() % (queue.size()-1)) % queue.size());
         else if (index + 1 < queue.size()) play(queue, index+1);
         else if (repeat == SwitubeRepeatMode_All) play(queue, 0);
+    }
+
+    void removeQueued(unsigned selected) {
+        if (selected >= queue.size()) return;
+        const bool removedCurrent = selected == index;
+        if (removedCurrent) {
+            player.stop();
+            completed = false;
+        }
+        queue.erase(queue.begin() + selected);
+        if (queue.empty()) {
+            index = 0;
+            core.replaceQueue({}, SWITUBE_IPC_INVALID_INDEX, milliseconds());
+            core.clearTrack(milliseconds());
+            return;
+        }
+        if (selected < index) --index;
+        else if (removedCurrent) index = std::min<unsigned>(selected, queue.size() - 1);
+        publishQueue(index);
+        if (removedCurrent) core.clearTrack(milliseconds());
     }
 
     void handle(const ControlMessage& msg) {
@@ -268,7 +290,7 @@ class Music {
             if (msg.command == SwitubeIpcCommand_SavePlaylist)
                 playlists::save(playlistDir, msg.query.data(), queue);
             results = playlists::list(playlistDir);
-            if (results.empty()) throw std::runtime_error("No saved playlists yet");
+
             publishPage();
             break;
         case SwitubeIpcCommand_BrowseLibrary: browse("", true); break;
@@ -300,6 +322,9 @@ class Music {
         case SwitubeIpcCommand_Pause:
             if (player.isPlaying()) player.pause();
             break;
+        case SwitubeIpcCommand_Resume:
+            if (player.isPaused()) player.resume();
+            break;
         case SwitubeIpcCommand_PlayPause:
             if (player.isPaused()) player.resume();
             else if (player.isPlaying()) player.pause();
@@ -315,6 +340,16 @@ class Music {
         case SwitubeIpcCommand_SetRepeatMode:
             if (msg.value <= SwitubeRepeatMode_All) repeat = msg.value;
             core.publishPlaybackOptions(shuffle, repeat, milliseconds());
+            break;
+        case SwitubeIpcCommand_Seek:
+            if (player.isPlaying() || player.isPaused()) player.seekTo(msg.value);
+            break;
+        case SwitubeIpcCommand_RemoveQueueItem:
+            removeQueued(msg.value);
+            break;
+        case SwitubeIpcCommand_SetAutoAdvance:
+            autoAdvance = msg.value != 0;
+            core.publishAutoAdvance(autoAdvance, milliseconds());
             break;
         case SwitubeIpcCommand_Previous: play(queue, index ? index - 1 : 0); break;
         case SwitubeIpcCommand_Next: advance(false); break;
@@ -335,7 +370,7 @@ public:
             try {
                 ControlMessage msg;
                 if (core.tryPop(msg)) handle(msg);
-                if (completed.exchange(false)) advance(true);
+                if (completed.exchange(false) && autoAdvance) advance(true);
                 auto error = player.takeError();
                 if (!error.empty()) core.publishBrowseError(generation, error, milliseconds());
             } catch (const std::exception& e) {

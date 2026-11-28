@@ -21,6 +21,7 @@ class YtAudioPlayer {
   void pause();
   void resume();
   void stop();
+  void seekTo(uint32_t positionMs);
   void setVolume(float volume);
   std::string takeError();
 
@@ -45,6 +46,8 @@ class YtAudioPlayer {
   std::atomic<bool> isPlaying_{false};
   std::atomic<bool> isPaused_{false};
   std::atomic<uint32_t> durationMs_{0};
+  std::atomic<int64_t> seekTargetMs_{-1};
+  std::atomic<uint32_t> seekBaseMs_{0};
 
   std::shared_ptr<std::atomic<bool>> currentToken_;
   std::mutex controlMutex_;

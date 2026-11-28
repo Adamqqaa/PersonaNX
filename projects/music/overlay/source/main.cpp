@@ -4,6 +4,7 @@
 #include <switube/ipc_protocol.h>
 #include <algorithm>
 #include <cstdio>
+#include <vector>
 
 namespace {
 using Item = tsl::elm::ListItem;
@@ -32,11 +33,14 @@ class Results : public tsl::Gui {
     bool waiting = false;
     bool downloads = false;
     bool playlists = false;
+    bool queue = false;
     std::string pageTitle;
     std::string requestedTitle;
+    std::vector<Item *> queueRows;
 
   public:
-    explicit Results(std::string text, bool local = false, bool saved = false) : query(std::move(text)), downloads(local), playlists(saved) {}
+    explicit Results(std::string text, bool local = false, bool saved = false, bool queued = false)
+        : query(std::move(text)), downloads(local), playlists(saved), queue(queued) {}
     tsl::elm::Element *createUI() override {
         auto *frame = new tsl::elm::HeaderOverlayFrame(115);
         frame->setHeader(new tsl::elm::CustomDrawer([this](auto *r, int x, int y, int w, int) {
@@ -50,11 +54,46 @@ class Results : public tsl::Gui {
         if (serviceIsActive(&service) &&
             R_SUCCEEDED(serviceDispatchOut(&service, SwitubeIpcCommand_GetBrowseHeader, page))) {
             previous = page.generation;
-            waiting =
-                browse(playlists ? SwitubeIpcCommand_ListPlaylists : downloads ? SwitubeIpcCommand_BrowseLibrary : query.empty() ? SwitubeIpcCommand_BrowseHome : SwitubeIpcCommand_BrowseSearch, query);
+            if (queue) {
+                SwitubeIpcStatus status{};
+                waiting = false;
+                message = R_SUCCEEDED(serviceDispatchOut(&service, SwitubeIpcCommand_GetStatus, status)) && status.queue_count
+                    ? "A Play    X Remove from queue" : "Queue is empty";
+                for (u32 i = 0; i < std::min(status.queue_count, 256u); ++i) {
+                    SwitubeIpcBrowseItem entry{};
+                    if (R_FAILED(serviceDispatchInOut(&service, SwitubeIpcCommand_GetQueueItem, i, entry)) ||
+                        entry.generation != status.reserved0) break;
+                    auto *row = new Item(entry.name, entry.subtitle);
+                    row->setValue("X Remove");
+                    queueRows.push_back(row);
+                    row->setClickListener([i, generation=status.reserved0](u64 keys) {
+                        if (!(keys & HidNpadButton_A)) return false;
+                        SwitubeIpcBrowseRequest request{};
+                        request.generation = generation;
+                        request.index = i;
+                        serviceDispatchIn(&service, SwitubeIpcCommand_PlayQueueItem, request);
+                        return true;
+                    });
+                    list->addItem(row);
+                }
+            } else {
+                waiting = browse(playlists ? SwitubeIpcCommand_ListPlaylists : downloads ? SwitubeIpcCommand_BrowseLibrary : query.empty() ? SwitubeIpcCommand_BrowseHome : SwitubeIpcCommand_BrowseSearch, query);
+            }
         }
         message = waiting ? "Finding songs…" : "Music service unavailable. Go back to reconnect.";
         return frame;
+    }
+    bool handleInput(u64 keys, u64, const HidTouchState &, HidAnalogStickState,
+                     HidAnalogStickState) override {
+        if (!queue || !(keys & HidNpadButton_X)) return false;
+        auto *focused = getFocusedElement();
+        auto found = std::find(queueRows.begin(), queueRows.end(), focused);
+        if (found == queueRows.end()) return false;
+        const u32 index = static_cast<u32>(found - queueRows.begin());
+        Result rc = serviceDispatchIn(&service, SwitubeIpcCommand_RemoveQueueItem, index);
+        if (R_FAILED(rc)) showError(message, "Remove queue item failed", rc);
+        else message = "Song removed. Reopen Queue to refresh the list.";
+        return true;
     }
     void update() override {
         auto now = armGetSystemTick();
@@ -90,7 +129,7 @@ class Results : public tsl::Gui {
             return;
         }
         if (playlists) pageTitle = page.title;
-        message = playlists && pageTitle == "Playlists" ? "Select a playlist" : "Select a song to play";
+        message = playlists && pageTitle == "Playlists" ? (page.item_count ? "Select a playlist" : "No saved queues. Save one in CardsNX.") : "Select a song to play";
         for (u32 i = 0; i < std::min(page.item_count, 32u); ++i) {
             SwitubeIpcBrowseItem item{};
             rc = serviceDispatchInOut(&service, SwitubeIpcCommand_GetBrowseItem, i, item);
@@ -212,7 +251,10 @@ class Player : public tsl::Gui {
     std::string connection = "Connecting…";
     tsl::elm::TrackBar *volume{};
     Item *play{};
+    Item *autoAdvanceItem{};
     int pendingVolume = -1;
+    int pendingSeek = -1;
+    tsl::elm::TrackBar *seek{};
     u64 lastPoll = 0;
     bool checkedInstall = false;
     bool installed = false;
@@ -235,7 +277,7 @@ class Player : public tsl::Gui {
     }
 
     void startInstalledModule() {
-        if (serviceIsActive(&service)) return;
+        if (serviceIsActive(&service) || launchTick) return;
         installed = false;
         checkInstall();
         if (!installed) return;
@@ -332,6 +374,17 @@ class Player : public tsl::Gui {
         volume = new tsl::elm::TrackBar("♪");
         volume->setValueChangedListener([this](u8 value) { pendingVolume = value; });
         list->addItem(volume);
+        seek = new tsl::elm::TrackBar("Seek");
+        seek->setValueChangedListener([this](u8 value) { pendingSeek = value; });
+        list->addItem(seek);
+        autoAdvanceItem = row("Auto-play next song", [this] {
+            if (!serviceIsActive(&service)) return;
+            u32 value = (status.flags & SwitubeStatusFlag_AutoAdvance) ? 0u : 1u;
+            Result rc = serviceDispatchIn(&service, SwitubeIpcCommand_SetAutoAdvance, value);
+            if (R_FAILED(rc)) showError(connection, "Auto-play setting failed", rc);
+        });
+        autoAdvanceItem->setValue("Off");
+        row("Queue", [] { tsl::changeTo<Results>(std::string{}, false, false, true); });
         row("Find a song", [] { tsl::changeTo<Search>(); });
         row("Playlists", [] { tsl::changeTo<Results>(std::string{}, false, true); });
         row("Downloads", [] { tsl::changeTo<Results>(std::string{}, true); });
@@ -394,6 +447,10 @@ class Player : public tsl::Gui {
             if (R_SUCCEEDED(serviceDispatchIn(&service, SwitubeIpcCommand_SetVolume, value)))
                 pendingVolume = -1;
         }
+        if (pendingSeek >= 0) {
+            u32 value = status.duration_ms * static_cast<u32>(pendingSeek) / 100;
+            if (R_SUCCEEDED(serviceDispatchIn(&service, SwitubeIpcCommand_Seek, value))) pendingSeek = -1;
+        }
         Result rc = serviceDispatchOut(&service, SwitubeIpcCommand_GetStatus, status);
         if (R_FAILED(rc)) {
             serviceClose(&service);
@@ -404,6 +461,11 @@ class Player : public tsl::Gui {
         connection.clear();
         if (pendingVolume < 0)
             volume->setProgress(std::min(status.volume_permille / 10, 100u));
+        if (pendingSeek < 0) {
+            const u32 progress = status.duration_ms ? std::min(100u, status.position_ms * 100u / status.duration_ms) : 0;
+            seek->setProgress(progress);
+        }
+        autoAdvanceItem->setValue((status.flags & SwitubeStatusFlag_AutoAdvance) ? "On" : "Off");
         play->setText(status.playback_state == SwitubePlaybackState_Playing ? "Pause" : "Play");
         SwitubeIpcBrowseHeader page{};
         if (R_SUCCEEDED(serviceDispatchOut(&service, SwitubeIpcCommand_GetBrowseHeader, page)) &&

@@ -2425,7 +2425,10 @@ void CardsActivity::launchGame(const Game& g) {
 void CardsActivity::resumeOpen(int index) {
     leave(index, 0.85f, [this]() {
         m_discord.beginShutdown();
-        m_launcher.resumeApplication();
+        if (!m_launcher.resumeApplication()) {
+            comeBack();
+            say("Could not resume the suspended application.");
+        }
     });
 }
 
@@ -3025,6 +3028,11 @@ void CardsActivity::pumpDaemon() {
                     // the music before the sleep; the resume below would play
                     // it over the lock). With the setting on, it keeps playing.
                     if (m_settings.lockMusic) m_audio.resume();
+                    else if (m_switubePausePendingForLock || m_switubePausedForLock) {
+                        m_switube.start();
+                        m_switube.setWatching(true);
+                        m_spWatch = true;
+                    }
                     break;
                 }
                 if (m_settings.lockScreen && !m_locked) {
@@ -3052,9 +3060,17 @@ void CardsActivity::pumpDaemon() {
 #endif
 
 // Everything open closes; true if something was.
-bool CardsActivity::closeEverything() {
+bool CardsActivity::closeEverything(bool preserveMusicConnection) {
     bool any = !m_menu.empty() || m_notifOpen || m_sheetOpen || m_moving || m_quickOpen || m_powerOpen || m_dotsOpen
-            || m_optOpen || m_pickOpen || m_musicOpen || m_task != Task::None;
+            || m_optOpen || m_pickOpen || m_musicOpen || m_switubeBrowseOpen || m_task != Task::None;
+    if (!preserveMusicConnection && (m_switubeBrowseOpen || m_musicOpen)) {
+        // Cancel browse/network work before returning focus to the game. Playback itself
+        // belongs to the resident media service and is deliberately left running.
+#ifdef SWITCHU_MENU
+        m_switube.setWatching(false);
+        m_spWatch = false;
+#endif
+    }
     closeTask();
     m_powerOpen = false;
     m_dotsOpen = false;
@@ -3443,7 +3459,7 @@ void CardsActivity::lock(bool shuffle) {
         m_fLock.load(app().gpu(), app().renderer(), fonts + "Inter-600.ttf", 104);
         m_fLockDate.load(app().gpu(), app().renderer(), fonts + "Inter-500.ttf", 28);
     }
-    closeEverything(); // (Discord's panel and the rest were drawn over the lock)
+    closeEverything(true); // keep music IPC alive until a requested pause is sent
     if (shuffle && !m_locked) switchu::lockpicture::next(armGetSystemTick()); // (not for a preview)
     m_lockGameId = 0;
     m_lockGameName.clear();
@@ -3473,6 +3489,17 @@ void CardsActivity::lock(bool shuffle) {
     // What was playing comes back when the lock opens (beginUnlock).
     m_musicPausedForLock = !m_settings.lockMusic;
     if (m_musicPausedForLock) m_audio.pause();
+#ifdef SWITCHU_MENU
+    m_switubePausedForLock = false;
+    // The media service may already be playing a stream started from another
+    // HomeNX surface (or Tesla). Watch passively; this does not launch it.
+    m_switubePausePendingForLock = !m_settings.lockMusic;
+    if (m_switubePausePendingForLock) {
+        m_switube.start();
+        m_switube.setWatching(true);
+        m_spWatch = true;
+    }
+#endif
     m_lockPicture = switchu::lockpicture::get(); // (HomeNX's look may have chosen it)
     loadLockPicture();
 #ifdef SWITCHU_MENU
@@ -3490,6 +3517,9 @@ void CardsActivity::beginUnlock() {
         m_musicPausedForLock = false;
         m_audio.resume();
     }
+    if (m_switubePausedForLock) switubeDo(Switube::Cmd::Resume);
+    m_switubePausedForLock = false;
+    m_switubePausePendingForLock = false;
 }
 
 #ifdef SWITCHU_MENU
@@ -3771,16 +3801,16 @@ void CardsActivity::handleHome() {
         m_audio.play("hide_modal");
         return;
     }
+#ifdef SWITCHU_MENU
     if (const std::uint64_t open = runningId()) {
-        for (const auto& page : m_pages)
-            for (const Game& g : page)
-                if (g.id == open) {
-                    const Game copy = g;
-                    launchGame(copy);
-                    return;
-                }
+        // The application accessor belongs to the host even when a homebrew card
+        // has a different ID or the host is absent from this page.
+        const auto& page = games();
+        auto card = std::find_if(page.begin(), page.end(), [open](const Game& g) { return g.id == open; });
+        resumeOpen(card == page.end() ? -1 : static_cast<int>(card - page.begin()));
         return;
     }
+#endif
     goToPage(m_settings.pageOrder[0]);
     m_zone = Zone::Cards;
     select(0);
@@ -5127,7 +5157,7 @@ void CardsActivity::quickActivate(int row, int col) {
                                                   Switube::Cmd::Repeat, Switube::Cmd::Shuffle};
         if (col >= 5) {
             m_quickOpen = false;
-            openMusic();
+            openSwitubeBrowse(false, true);
             return;
         }
         switubeDo(kCmds[std::max(0, col)]);
@@ -5387,6 +5417,16 @@ void CardsActivity::updateMusic() {
         return;
     }
     if (switubeOn() && in.isDown(B::X)) { openSwitubeBrowse(); return; }
+    if (switubeOn() && in.isDown(B::Y) && !m_sp.queue.empty()) {
+        switubeDo(Switube::Cmd::RemoveQueued, std::clamp(m_musicRow, 0, static_cast<int>(m_sp.queue.size()) - 1));
+        m_audio.play("activation");
+        return;
+    }
+    if (switubeOn() && in.isDown(B::R)) {
+        switubeDo(Switube::Cmd::AutoAdvance);
+        m_audio.play("toggle_on");
+        return;
+    }
     const bool online = switubeOn();
     const int songs = static_cast<int>(online ? m_sp.queue.size() : m_audio.titles().size());
     m_musicRow = std::clamp(m_musicRow, 0, std::max(0, songs - 1));
@@ -5407,6 +5447,7 @@ void CardsActivity::updateMusic() {
             m_settings.save();
         }
     } else {
+        if (up || down) m_musicListManualScroll = false;
         if (up && m_musicRow > 0) --m_musicRow;
         else if (down && m_musicRow < songs - 1) ++m_musicRow;
         else if (left) m_musicZone = 0;
@@ -5426,6 +5467,35 @@ void CardsActivity::updateMusic() {
 bool CardsActivity::musicTouch() {
     auto& in = app().input();
     const float x = in.touchX(), y = in.touchY();
+    const bool online = switubeOn();
+    const float listTop = online ? kQueueTop : kMusicListTop;
+    const float rowHeight = online ? kQueueRowH : kMusicRowH;
+    const int songs = static_cast<int>(online ? m_sp.queue.size() : m_audio.titles().size());
+    const nxui::Rect seekBar{kMusicInfoX, 252.f, kMusicInfoW, 18.f};
+    if (in.touchDown()) {
+        m_musicTouchStartY = y;
+        m_musicTouchLastY = y;
+        m_musicListDrag = false;
+        if (online && m_sp.canSeek && m_sp.durationMs > 0 && seekBar.contains(x, y)) {
+            m_musicSeekDrag = true;
+            m_musicSeekTargetMs = m_sp.progressMs;
+        }
+    }
+    if (m_musicSeekDrag && in.isTouching()) {
+        const float fraction = clamp01((x - seekBar.x) / seekBar.width);
+        m_musicSeekTargetMs = static_cast<int>(fraction * m_sp.durationMs);
+        return true;
+    }
+    if (online && in.isTouching() && x >= kMusicListX && x <= kMusicListX + kMusicListW && y >= listTop && y <= kMusicListBottom) {
+        if (!in.touchDown()) {
+            m_musicListDrag |= std::abs(y - m_musicTouchStartY) > 8.f;
+            if (m_musicListDrag) m_musicListManualScroll = true;
+            const float maxScroll = std::max(0.f, songs * rowHeight - (kMusicListBottom - listTop));
+            m_musicListScroll = std::clamp(m_musicListScroll - in.touchDeltaY(), 0.f, maxScroll);
+        }
+        m_musicTouchLastY = y;
+        if (!in.touchUp()) return true;
+    }
     const nxui::Rect vol = musicVolume(0.f);
     // The volume follows a finger along it.
     if (in.isTouching() && (m_musicVolDrag || (x >= vol.x - 10.f && x <= vol.x + vol.width + 10.f && std::abs(y - vol.y - 4.f) < 22.f))) {
@@ -5441,6 +5511,12 @@ bool CardsActivity::musicTouch() {
         return true;
     }
     if (!in.touchUp()) return in.isTouching();
+    if (m_musicSeekDrag) {
+        m_musicSeekDrag = false;
+        if (m_musicSeekTargetMs >= 0) switubeDo(Switube::Cmd::Seek, m_musicSeekTargetMs);
+        m_musicSeekTargetMs = -1;
+        return true;
+    }
     if (m_musicVolDrag) {
         m_musicVolDrag = false;
         if (switubeOn()) switubeDo(Switube::Cmd::Volume, std::max(0, m_sp.volume));
@@ -5456,21 +5532,23 @@ bool CardsActivity::musicTouch() {
             return true;
         }
     }
-    const bool online = switubeOn();
-    const float listTop = online ? kQueueTop : kMusicListTop;
-    const float rowHeight = online ? kQueueRowH : kMusicRowH;
-    const int songs = static_cast<int>(online ? m_sp.queue.size() : m_audio.titles().size());
     if (x >= kMusicListX && x <= kMusicListX + kMusicListW) {
         if (online && y >= kQueueHeading - 16.f && y < listTop) {
-            openSwitubeBrowse();
+            const bool playlists = x >= kMusicListX + 120.f && x < kMusicListX + 220.f;
+            openSwitubeBrowse(!playlists, playlists);
             return true;
         }
         if (y >= listTop && y <= kMusicListBottom) {
+            if (m_musicListDrag || std::abs(y - m_musicTouchStartY) > 10.f) {
+                m_musicListDrag = false;
+                return true;
+            }
             const int row = static_cast<int>((y - listTop + m_musicListScroll) / rowHeight);
             if (row >= 0 && row < songs) {
                 m_musicZone = 2;
                 m_musicRow = row;
-                if (online) switubeDo(Switube::Cmd::PlayQueued, row);
+                if (online && x >= kMusicListX + kMusicListW - 42.f) switubeDo(Switube::Cmd::RemoveQueued, row);
+                else if (online) switubeDo(Switube::Cmd::PlayQueued, row);
                 else {
                     m_settings.music = true;
                     m_audio.playTrack(static_cast<size_t>(row));
@@ -5547,7 +5625,8 @@ void CardsActivity::updateSwitube() {
         m_switubeBrowseOpen = false;
         m_switubeTrackBack = {};
     }
-    const bool watch = switubeOn() && (m_musicOpen || m_quickOpen || m_switubeBrowseOpen || (m_sp.online && m_sp.active)) && !m_leaving && !m_asleep;
+    const bool lockPlaybackWatch = m_switubePausePendingForLock || m_switubePausedForLock;
+    const bool watch = (switubeOn() || m_settings.music || lockPlaybackWatch) && !m_leaving && !m_asleep;
     if (watch != m_spWatch) {
         m_spWatch = watch;
         if (watch) m_switube.start();
@@ -5558,9 +5637,22 @@ void CardsActivity::updateSwitube() {
         return;
     }
     const int dragged = m_sp.volume;
-    const auto previousTick = m_sp.at;
-    m_sp = m_switube.now();
-    if (m_sp.at != previousTick) app().requestRedraw();
+    const bool wasPlaying = m_sp.playing;
+    if (m_switube.copyIfChanged(m_sp)) {
+        // A remote stream temporarily dropping out during an app handoff must
+        // not restart the local HOME playlist underneath it. Pause local audio
+        // when the media service takes ownership; users can resume HOME music
+        // explicitly from its player controls.
+        if (!m_settings.switube && m_sp.playing && !wasPlaying)
+            m_audio.setMusic(false, m_settings.musicVolume);
+        app().requestRedraw();
+    }
+    if (m_locked && m_switubePausePendingForLock && !m_settings.lockMusic &&
+        m_sp.connected && m_sp.playing) {
+        switubeDo(Switube::Cmd::Pause);
+        m_switubePausePendingForLock = false;
+        m_switubePausedForLock = true;
+    }
     if (m_musicVolDrag) m_sp.volume = dragged;
     updateSwitubeCovers();
     const std::string error = m_switube.takeError();
@@ -5581,7 +5673,10 @@ void CardsActivity::updateSwitubeCovers() {
         if (m_switubeCoverJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
         auto bytes = m_switubeCoverJob.get();
         if (!m_switubeCoverCancel && visible) {
-            if (m_switubeCovers.size() >= 64) m_switubeCovers.clear();
+            if (m_switubeCovers.size() >= 64) {
+                app().gpu().waitIdle();
+                m_switubeCovers.clear();
+            }
             auto& cover = m_switubeCovers[m_switubeCoverUrl];
             if (!bytes.empty()) {
                 auto loaded = std::make_unique<nxui::Texture>();
@@ -5621,7 +5716,7 @@ void CardsActivity::updateSwitubeCovers() {
 }
 #endif
 
-void CardsActivity::openSwitubeBrowse(bool online) {
+void CardsActivity::openSwitubeBrowse(bool online, bool playlists) {
 #ifdef SWITCHU_MENU
     m_musicOpen = false;
     m_quickOpen = false;
@@ -5634,7 +5729,7 @@ void CardsActivity::openSwitubeBrowse(bool online) {
     page.title = online ? "YouTube Music" : "Downloads";
     page.online = online;
     showSwitubePage(page);
-    m_switube.browse(online ? Switube::Browse::OnlineHome : Switube::Browse::Home);
+    m_switube.browse(playlists ? Switube::Browse::Playlists : online ? Switube::Browse::OnlineHome : Switube::Browse::Home);
 #else
     (void)online;
 #endif
@@ -5879,8 +5974,10 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     const float done = length > 0.f && (spot || m_settings.music) ? clamp01(songAt / length) : 0.f;
     const nxui::Rect bar{kMusicInfoX, 252.f + dy, kMusicInfoW, 6.f};
     r.drawRoundedRect(bar, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 3.f);
-    r.drawRoundedRect({bar.x, bar.y, bar.width * done, bar.height}, accent(a), 3.f);
-    r.drawCircle({bar.x + bar.width * done, bar.y + 3.f}, 7.f, kWhite.withAlpha(a), 20);
+    const float shownDone = spot && m_musicSeekDrag && m_musicSeekTargetMs >= 0 && m_sp.durationMs > 0
+        ? clamp01(static_cast<float>(m_musicSeekTargetMs) / m_sp.durationMs) : done;
+    r.drawRoundedRect({bar.x, bar.y, bar.width * shownDone, bar.height}, accent(a), 3.f);
+    r.drawCircle({bar.x + bar.width * shownDone, bar.y + 3.f}, 7.f, kWhite.withAlpha(a), 20);
     textMid(r, m_fBody, clockText(songAt), kMusicInfoX, 278.f + dy, kMuted.withAlpha(a), 0.85f);
     const std::string total = length > 0.f ? clockText(length) : std::string("-:--");
     textMid(r, m_fBody, total, kMusicInfoX + kMusicInfoW - measured(m_fBody, total).x * 0.85f, 278.f + dy, kMuted.withAlpha(a), 0.85f);
@@ -5921,16 +6018,21 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     const int songs = static_cast<int>(spot ? m_sp.queue.size() : titles.size());
     if (spot) {
         textMid(r, m_fBody, "Queue", kMusicListX, headingY + 28.f + dy, kMuted.withAlpha(a), 0.9f);
+        textMid(r, m_fBody, "Playlists", kMusicListX + 164.f, headingY + 28.f + dy, accent(a), 0.82f);
         const std::string browse = "X Browse";
         textMid(r, m_fBody, browse, kMusicListX + kMusicListW - measured(m_fBody, browse).x * 0.85f,
                 headingY + 28.f + dy, accent(a), 0.85f);
         if (songs == 0)
             textMid(r, m_fBody, "Queue is empty", kMusicListX + 8.f, listTop + 20.f + dy, kMuted.withAlpha(a), 0.9f);
+        const std::string queueHint = "Y Remove   R Auto-next: " + std::string(m_sp.autoAdvance ? "On" : "Off");
+        textMid(r, m_fBody, queueHint, kMusicListX + kMusicListW * 0.5f, kMusicListBottom - 10.f + dy,
+                kMuted.withAlpha(0.78f * a), 0.72f);
     }
     const float listHeight = kMusicListBottom - listTop;
     const float want = std::clamp(m_musicRow * rowHeight - listHeight * 0.5f + rowHeight * 0.5f, 0.f,
                                   std::max(0.f, songs * rowHeight - listHeight));
-    m_musicListScroll += (want - m_musicListScroll) * 0.25f;
+    m_musicListScroll = std::clamp(m_musicListScroll, 0.f, std::max(0.f, songs * rowHeight - listHeight));
+    if (!m_musicListManualScroll) m_musicListScroll += (want - m_musicListScroll) * 0.25f;
     r.pushClipRect({kMusicListX - 6.f, listTop + dy, kMusicListW + 12.f, listHeight});
     for (int i = 0; i < songs; ++i) {
         const nxui::Rect row{kMusicListX, listTop + dy + i * rowHeight - m_musicListScroll, kMusicListW, rowHeight - 6.f};
@@ -5943,7 +6045,7 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
         const auto& title = spot ? m_sp.queue[i].title : titles[i];
         const bool hasArtist = spot && !m_sp.queue[i].artist.empty();
         textMid(r, m_fBody, std::to_string(i + 1), row.x + 10.f, cy, kMuted.withAlpha(0.7f * a), 0.8f);
-        textMid(r, m_fPill, fit(m_fPill, title, row.width - 80.f, 0.9f), row.x + 36.f, cy - (hasArtist ? 9.f : 0.f),
+        textMid(r, m_fPill, fit(m_fPill, title, row.width - (spot ? 94.f : 80.f), 0.9f), row.x + 36.f, cy - (hasArtist ? 9.f : 0.f),
                 current ? accent(a) : kWhite.withAlpha(a), 0.9f);
         if (hasArtist)
             textMid(r, m_fBody, fit(m_fBody, m_sp.queue[i].artist, row.width - 80.f, 0.78f),
@@ -5953,6 +6055,8 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
                 const float h = 6.f + 14.f * (playing ? m_viz[(size_t)(4 + k * 9)] : 0.15f);
                 r.drawRoundedRect({row.x + row.width - 34.f + k * 8.f, cy + 9.f - h, 5.f, h}, accent(a), 2.f);
             }
+        if (spot && !m_sp.queue.empty())
+            textMid(r, m_fBody, "×", row.x + row.width - 18.f, cy, chosen ? kWhite.withAlpha(a) : kMuted.withAlpha(0.8f * a), 1.2f);
     }
     r.popClipRect();
 
@@ -6266,9 +6370,18 @@ void CardsActivity::buildSettings() {
                 if (m_settings.lockMusic) {
                     m_musicPausedForLock = false;
                     m_audio.resume();
+                    if (m_switubePausedForLock) switubeDo(Switube::Cmd::Resume);
+                    m_switubePausedForLock = false;
+                    m_switubePausePendingForLock = false;
                 } else {
                     m_audio.pause();
                     m_musicPausedForLock = true;
+#ifdef SWITCHU_MENU
+                    m_switubePausePendingForLock = true;
+                    m_switube.start();
+                    m_switube.setWatching(true);
+                    m_spWatch = true;
+#endif
                 }
             }
         },
@@ -9706,7 +9819,7 @@ void CardsActivity::drawTopBar(nxui::Renderer& r, float a) {
         r.drawRoundedRectOutline({kBellX - 26.f, y - 26.f, 52.f, 52.f}, accent(ring * a), 26.f, 3.f);
     if (m_unread > 0) badge(kBellX + 6.f, y - 37.f, m_unread);
     glassCircle(r, kMusicX, y, kCircle, top && m_topSel == kTopMusic, "music", 34.f, a, pressedOf(kTopMusic));
-    if (m_settings.music) { // playing: a little level meter under the note
+    if (m_sp.playing || (homeMusic() && !m_audio.paused())) {
         for (int i = 0; i < 3; ++i) {
             const float hgt = 3.f + 5.f * (0.5f + 0.5f * std::sin(m_decoTime * (5.f + i * 1.7f) + i));
             r.drawRect({kMusicX - 8.f + i * 6.f, y + 25.f - hgt, 3.f, hgt}, kWhite.withAlpha(0.8f * a));
@@ -10053,7 +10166,9 @@ void CardsActivity::drawLaunch(nxui::Renderer& r) {
         const float show = smoothstep(0.3f, 0.55f, t);
         if (const nxui::Texture* ic = iconOf()) {
             const float side = 140.f * (0.92f + 0.08f * easeOut((t - 0.3f) / 0.4f));
-            drawIcon(ic, {640.f - side * 0.5f, 300.f - side * 0.5f, side, side}, show);
+            const float scale = side / std::max({1, ic->width(), ic->height()});
+            const float w = ic->width() * scale, h = ic->height() * scale;
+            drawIcon(ic, {640.f - w * 0.5f, 300.f - h * 0.5f, w, h}, show);
         }
         const float ts = fitScale(m_fTitle, g->name, 1000.f);
         const std::string name = fit(m_fTitle, g->name, 1000.f, ts);

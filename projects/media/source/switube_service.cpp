@@ -102,7 +102,9 @@ Result handle(void*, const SwitubeIpcServerRequest* request, uint8_t* output,
       command == SwitubeIpcCommand_Seek ||
       command == SwitubeIpcCommand_SetShuffle ||
       command == SwitubeIpcCommand_SetRepeatMode ||
-      command == SwitubeIpcCommand_SetAudioQuality) {
+      command == SwitubeIpcCommand_SetAudioQuality ||
+      command == SwitubeIpcCommand_SetAutoAdvance ||
+      command == SwitubeIpcCommand_RemoveQueueItem) {
     if (!readU32(request, value))
       return controlResult(SwitubeControlResult_InvalidArgument);
   }

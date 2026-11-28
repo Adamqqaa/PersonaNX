@@ -4358,7 +4358,7 @@ void WiiUMenuApp::resumeSuspendedApplication(std::uint64_t titleId,
                 static_cast<std::int64_t>(std::time(nullptr)));
             m_widgetStore.save(false);
             waitLeaveFrameWrite();
-            m_launcher.resumeApplication();
+            if (!m_launcher.resumeApplication()) m_launchAnim->stop();
         });
     }, titleId);
 }

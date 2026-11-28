@@ -41,6 +41,7 @@ class ServiceCore {
   void replaceQueue(std::vector<SwitubeIpcBrowseItem> items, uint32_t index, uint64_t now);
   bool queueItem(uint32_t index, SwitubeIpcBrowseItem& item) const;
   void publishPlaybackOptions(bool shuffle, uint32_t repeat, uint64_t now);
+  void publishAutoAdvance(bool enabled, uint64_t monotonicMs);
   void publishVolume(uint32_t volumePermille, uint64_t monotonicMs);
   void publishConnection(bool connected, uint64_t monotonicMs);
   void publishSeekable(bool seekable, uint64_t monotonicMs);

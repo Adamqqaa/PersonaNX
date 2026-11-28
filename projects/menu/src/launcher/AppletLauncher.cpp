@@ -161,16 +161,17 @@ void AppletLauncher::closeForLaunch() {
     if (m_cb.requestExit) m_cb.requestExit();
 }
 
-void AppletLauncher::resumeApplication() {
+bool AppletLauncher::resumeApplication() {
     if (m_suspendedTitleId == 0) {
         DebugLog::log("[launcher] no app suspended!");
-        return;
+        return false;
     }
     switchu::FileLog::log("[launcher] resume: sending command");
     const Result rc = switchu::menu::smi_cmd::resumeApplication();
     switchu::FileLog::log("[launcher] resume: command returned 0x%X", rc);
-    if (m_cb.requestExit) m_cb.requestExit();
-    switchu::FileLog::log("[launcher] resume: exit requested");
+    if (R_FAILED(rc) || !m_cb.requestExit) return false;
+    m_cb.requestExit();
+    return true;
 }
 
 void AppletLauncher::terminateApplication() {
@@ -822,7 +823,7 @@ bool AppletLauncher::requestLaunch(uint64_t titleId, AccountUid) {
 void AppletLauncher::closeForLaunch() {
     if (m_cb.requestExit) m_cb.requestExit();
 }
-void AppletLauncher::resumeApplication()       {}
+bool AppletLauncher::resumeApplication() { return false; }
 void AppletLauncher::terminateApplication()    {}
 void AppletLauncher::checkRunningApplication() {}
 

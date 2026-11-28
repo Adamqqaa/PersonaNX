@@ -107,6 +107,8 @@ void YtAudioPlayer::play(const std::string& url, uint32_t durationMs, uint64_t c
     lastError_.clear();
     currentToken_ = token;
     durationMs_ = durationMs;
+    seekBaseMs_ = 0;
+    seekTargetMs_ = -1;
     isPlaying_ = true;
   }
   const Result rc = startWorker(decoder_, [this, url, durationMs, contentLength, token] {
@@ -128,7 +130,14 @@ void YtAudioPlayer::play(const std::string& url, uint32_t durationMs, uint64_t c
 }
 
 uint32_t YtAudioPlayer::getPositionMs() const {
-  return native::pcm::positionMs(native::pcm::outputRate());
+  return seekBaseMs_.load() + native::pcm::positionMs(native::pcm::outputRate());
+}
+
+void YtAudioPlayer::seekTo(uint32_t positionMs) {
+  const auto duration = durationMs_.load();
+  if (duration) positionMs = std::min(positionMs, duration);
+  seekTargetMs_.store(static_cast<int64_t>(positionMs));
+  native::pcm::reset();
 }
 
 std::string YtAudioPlayer::takeError() {
@@ -412,6 +421,20 @@ void YtAudioPlayer::audioWorker(std::string url, uint32_t durMs, uint64_t conten
 
   bool completed = false;
   while (!stopToken->load() && playbackError.empty()) {
+    const int64_t seekMs = seekTargetMs_.exchange(-1);
+    if (seekMs >= 0) {
+      const auto* stream = fmtCtx->streams[streamIdx];
+      const int64_t target = static_cast<int64_t>((static_cast<double>(seekMs) / 1000.0) / av_q2d(stream->time_base));
+      if (av_seek_frame(fmtCtx, streamIdx, target, AVSEEK_FLAG_BACKWARD) >= 0) {
+        avcodec_flush_buffers(codecCtx);
+        swr_close(swrCtx);
+        swr_init(swrCtx);
+        seekBaseMs_ = static_cast<uint32_t>(seekMs);
+        native::pcm::reset();
+      } else {
+        nxlog::pushf("YtAudioPlayer: seek failed for %lld ms", seekMs);
+      }
+    }
     int ret = av_read_frame(fmtCtx, pkt);
     if (ret < 0) {
       if (ret == AVERROR_EOF) {
