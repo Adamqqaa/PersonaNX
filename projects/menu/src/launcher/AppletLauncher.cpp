@@ -575,6 +575,15 @@ bool AppletLauncher::launchSphaira(uint64_t hostTitleId, AccountUid uid) {
     return true;
 }
 
+bool AppletLauncher::launchNroApplet(const std::string& path) {
+    if (!installLoader()) return false;
+    std::error_code ec;
+    std::filesystem::remove("sdmc:/config/SwitchU/hbl_chained.txt", ec); // (a fresh session for the Loader)
+    writeLine(kLoaderNext, path);
+    launchAlbum();
+    return true;
+}
+
 bool AppletLauncher::launchNro(const std::string& path, uint64_t hostTitleId, AccountUid uid,
                                bool applicationOnly) {
     if (!installLoader()) return false;

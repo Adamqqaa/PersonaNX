@@ -374,7 +374,11 @@ private:
     void drawSpotifyQr(nxui::Renderer& r);
     bool m_spQrOpen = false;
     std::string m_spQrText;
-    bool m_qrCompanion = false; // the QR screen shows the companion app's pairing code (not Spotify's)
+    bool m_qrCompanion = false;
+    // Settings: up and down repeat while held; a finger dragging the rows scrolls them (and the
+    // chosen row stops pulling the list back until the d-pad is used).
+    float m_sheetRepeat = 0.f, m_sheetDragY = 0.f, m_sheetDragFrom = 0.f;
+    bool m_sheetDragging = false, m_sheetFree = false; // the QR screen shows the companion app's pairing code (not Spotify's)
     void openCompanionQr();
     std::vector<std::uint8_t> m_spQr; // its squares, row by row
     int m_spQrSize = 0;

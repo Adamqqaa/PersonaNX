@@ -38,6 +38,8 @@ public:
     static bool prepareHbl();
     // Hands the process to an .nro through hbloader (.nro build only).
     // applicationOnly: never the Album (applet mode); false if that's not possible.
+    // Applet mode: through the Album's homebrew loader (no game borrowed; less memory for it).
+    bool launchNroApplet(const std::string& path);
     bool launchNro(const std::string& path, uint64_t hostTitleId = 0, AccountUid uid = {},
                    bool applicationOnly = false);
     Result createMii();

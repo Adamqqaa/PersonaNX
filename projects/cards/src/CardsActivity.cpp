@@ -4288,6 +4288,19 @@ void CardsActivity::openOptions() {
     items.push_back(action(running ? "Resume" : g.action == "get" ? "Get" : game ? "Play" : "Open", [this]() { play(); }));
     items.back().glyph = g.action == "get" ? "download" : "play";
 #ifdef SWITCHU_MENU
+    if (g.homebrew && !g.path.empty() && !running && g.path != "sdmc:/hbmenu.nro") { // (the Album's loader, no game borrowed)
+        items.push_back(action("Open in applet mode", [this, path = g.path]() {
+            leave(-1, 0.75f, [this, path]() {
+                m_discord.beginShutdown();
+                if (!m_launcher.launchNroApplet(path)) {
+                    comeBack();
+                    const std::string why = AppletLauncher::loaderError();
+                    say(why.empty() ? std::string("That app didn't start.") : why);
+                }
+            });
+        }));
+        items.back().glyph = "play";
+    }
     if (running) {
         items.push_back(action("Close software", [this]() {
             m_launcher.terminateApplication();
@@ -9189,7 +9202,7 @@ float CardsActivity::sheetRowY(const std::vector<MenuItem>& rows, size_t index) 
     return y;
 }
 
-bool CardsActivity::updateSheet(float) {
+bool CardsActivity::updateSheet(float dt) {
     auto& in = app().input();
     using B = nxui::Button;
     if (m_sheet.empty()) return false;
@@ -9206,10 +9219,20 @@ bool CardsActivity::updateSheet(float) {
         m_sheetRowsIn = m_settings.motion ? 0.f : 1.f;
         m_audio.play("tab_transition");
     };
-    const bool up = in.isDown(B::DUp) || in.isDown(B::LStickU);
-    const bool down = in.isDown(B::DDown) || in.isDown(B::LStickD);
+    bool up = in.isDown(B::DUp) || in.isDown(B::LStickU);
+    bool down = in.isDown(B::DDown) || in.isDown(B::LStickD);
     const bool left = in.isDown(B::DLeft) || in.isDown(B::LStickL);
     const bool right = in.isDown(B::DRight) || in.isDown(B::LStickR);
+    // Held: after a moment it keeps going, as the cards do.
+    const bool upHeld = in.isHeld(B::DUp) || in.isHeld(B::LStickU), downHeld = in.isHeld(B::DDown) || in.isHeld(B::LStickD);
+    if (up || down) {
+        m_sheetRepeat = 0.38f;
+    } else if (upHeld != downHeld && (m_sheetRepeat -= dt) <= 0.f) {
+        m_sheetRepeat = 0.07f;
+        up = upHeld;
+        down = downHeld;
+    }
+    if (up || down || left || right) m_sheetFree = false; // (the chosen row leads the list again)
     if (in.isDown(B::L) || in.isDown(B::ZL)) goSection(m_sheetSec - 1);
     if (in.isDown(B::R) || in.isDown(B::ZR)) goSection(m_sheetSec + 1);
     if (in.isDown(B::B)) {
@@ -9348,7 +9371,26 @@ bool CardsActivity::handleTouch() {
         return in.isTouching() || in.touchUp();
     }
     if (m_sheetOpen) {
+        if (in.touchDown()) {
+            m_sheetDragY = y;
+            m_sheetDragFrom = m_sheetScroll;
+            m_sheetDragging = false;
+        }
+        if (in.isTouching() && x >= kRowsX - 10.f && kSheet.contains(x, y)) { // dragging the rows: they follow
+            if (!m_sheetDragging && std::abs(y - m_sheetDragY) > 12.f) m_sheetDragging = true;
+            if (m_sheetDragging) {
+                auto& rows = m_sheet[(size_t)m_sheetSec].rows;
+                const float most = std::max(0.f, sheetRowY(rows, rows.size()) - (kRowsBottom - kSheetTop));
+                m_sheetScroll = std::clamp(m_sheetDragFrom - (y - m_sheetDragY), 0.f, most);
+                m_sheetFree = true;
+            }
+            return true;
+        }
         if (!in.touchUp()) return in.isTouching();
+        if (m_sheetDragging) { // (let go after a drag: nothing chosen)
+            m_sheetDragging = false;
+            return true;
+        }
         if (!kSheet.contains(x, y)) {
             m_sheetOpen = false;
             m_audio.play("hide_modal");
@@ -12776,7 +12818,7 @@ void CardsActivity::drawSheet(nxui::Renderer& r) {
     const float visible = kRowsBottom - kSheetTop;
     const float want = std::clamp(sheetRowY(rows, (size_t)m_sheetRow) - visible * 0.5f + kRowH * 0.5f, 0.f,
                                   std::max(0.f, sheetRowY(rows, rows.size()) - visible));
-    m_sheetScroll += (want - m_sheetScroll) * (m_settings.motion ? 0.25f : 1.f);
+    if (!m_sheetFree) m_sheetScroll += (want - m_sheetScroll) * (m_settings.motion ? 0.25f : 1.f);
     const float ra = a * easeOut(m_sheetRowsIn), slide = 24.f * (1.f - easeOut(m_sheetRowsIn));
     r.pushClipRect({kRowsX - 8.f, kSheetTop + dy - 4.f, kRowsW + 16.f, visible + 8.f});
     // Grouped lists: a glass block behind each group's rows, its heading over it, hairlines between them.
