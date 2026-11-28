@@ -501,21 +501,28 @@ inline std::string assetKey(const std::string& name) {
     while (!key.empty() && key.back() == '_') key.pop_back();
     return key;
 }
+// It gives the picture's id: Discord's app pictures are found by id (by name it shows a "?").
 inline std::string uploadedIcon(const Config& cfg, const std::string& name, bool homebrew) {
-    static std::string list;
+    static std::map<std::string, std::string> ids; // name -> id
     static u64 askedAt = 0;
     if (cfg.appId.empty()) return {};
     const u64 now = armTicksToNs(armGetSystemTick()) / 1'000'000'000ULL;
-    if (list.empty() || now - askedAt > 300) {
-        list = api(cfg.token, "/oauth2/applications/" + cfg.appId + "/assets");
+    if (ids.empty() || now - askedAt > 300) {
+        const auto list = nlohmann::json::parse(api(cfg.token, "/oauth2/applications/" + cfg.appId + "/assets"), nullptr, false);
+        if (list.is_array()) {
+            ids.clear();
+            for (const auto& a : list)
+                if (a.is_object() && a.contains("id") && a["id"].is_string() && a.contains("name") && a["name"].is_string())
+                    ids[a["name"].get<std::string>()] = a["id"].get<std::string>();
+        }
         askedAt = now;
     }
-    auto has = [&](const std::string& key) {
-        return !key.empty() && (list.find("\"name\": \"" + key + "\"") != std::string::npos
-                                || list.find("\"name\":\"" + key + "\"") != std::string::npos);
+    auto idOf = [&](const std::string& key) {
+        const auto it = key.empty() ? ids.end() : ids.find(key);
+        return it == ids.end() ? std::string() : it->second;
     };
-    const std::string key = assetKey(name);
-    return has(key) ? key : homebrew && has("homebrew") ? std::string("homebrew") : std::string();
+    const std::string id = idOf(assetKey(name));
+    return !id.empty() || !homebrew ? id : idOf("homebrew");
 }
 
 inline std::string presenceJson(const Config& cfg, const std::string& status, const std::string& name, const std::string& icon,
