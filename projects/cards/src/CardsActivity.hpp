@@ -444,14 +444,16 @@ private:
     struct TrophyRow {
         std::string name, about, status;
         int tier = 0, points = 0;
-        bool done = false, heading = false;
+        bool done = false, heading = false, game = false; // game: a row of Each game (its points, earned)
         float progress = 0.f;
     };
     struct TrophyToast {
         std::string name, game;
         int tier = 0, points = 0;
     };
-    std::vector<TrophyRow> m_trophyRows, m_trophyTabs[2]; // (the tabs: this game, all games)
+    std::vector<TrophyRow> m_trophyRows, m_trophyTabs[3]; // (the tabs: this game, all games, each game)
+    bool m_trophyGamesBuilt = false; // Each game: made the first time it's shown (every game's pack is read)
+    void buildTrophyGames();
     int m_trophyTab = 1;
     std::string m_trophyGame; // this game's name (empty: no game chosen, only All games)
     std::deque<TrophyToast> m_trophyToasts;

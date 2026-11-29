@@ -827,7 +827,6 @@ You	Tú	Você	Вы	Vous	Du	Tu	あなた	你
 Organize	Organizar	Organizar	Упорядочить	Organiser	Ordnen	Organizza	整理	整理
 All games	Todos los juegos	Todos os jogos	Все игры	Tous les jeux	Alle Spiele	Tutti i giochi	すべてのゲーム	所有游戏
 Nothing to earn here yet	Aún no hay nada que conseguir aquí	Ainda não há nada para ganhar aqui	Здесь пока нечего получить	Rien à obtenir ici pour l'instant	Hier gibt es noch nichts zu verdienen	Qui non c'è ancora niente da ottenere	ここで獲得できるものはまだありません	这里暂时没有可获得的
-This game / All games	Este juego / Todos	Este jogo / Todos	Эта игра / Все игры	Ce jeu / Tous les jeux	Dieses Spiel / Alle	Questo gioco / Tutti	このゲーム / すべて	本游戏 / 所有游戏
 Accounts	Cuentas	Contas	Учётные записи	Comptes	Konten	Account	アカウント	账户
 Manage users	Gestionar usuarios	Gerenciar usuários	Управление пользователями	Gérer les utilisateurs	Benutzer verwalten	Gestisci utenti	ユーザーの管理	管理用户
 No friend code	Sin código de amigo	Sem código de amigo	Нет кода друга	Pas de code ami	Kein Freundescode	Nessun codice amico	フレンドコードなし	无好友代码
@@ -847,3 +846,6 @@ Scan it with your iPhone's camera, then Share > Add to Home Screen	Escanéalo co
 Open in applet mode	Abrir en modo applet	Abrir no modo applet	Открыть в режиме апплета	Ouvrir en mode applet	Im Applet-Modus öffnen	Apri in modalità applet	アプレットモードで開く	以小程序模式打开
 Music in games	Música en los juegos	Música nos jogos	Музыка в играх	Musique dans les jeux	Musik in Spielen	Musica nei giochi	ゲーム中の音楽	游戏中的音乐
 YouTube Music keeps playing when a game starts	YouTube Music sigue sonando al empezar un juego	O YouTube Music continua tocando quando um jogo começa	YouTube Music продолжает играть при запуске игры	YouTube Music continue de jouer au lancement d'un jeu	YouTube Music spielt weiter, wenn ein Spiel startet	YouTube Music continua a suonare quando parte un gioco	ゲームを始めてもYouTube Musicを再生し続けます	游戏开始时YouTube Music继续播放
+Each game	Cada juego	Cada jogo	Каждая игра	Chaque jeu	Jedes Spiel	Ogni gioco	ゲームごと	每个游戏
+{n} of {total} earned	{n} de {total} conseguidos	{n} de {total} conquistados	Получено: {n} из {total}	{n} sur {total} obtenus	{n} von {total} erreicht	{n} di {total} ottenuti	{total}個中{n}個獲得	已获得 {n}/{total}
+Tabs	Pestañas	Abas	Вкладки	Onglets	Tabs	Schede	タブ	标签页

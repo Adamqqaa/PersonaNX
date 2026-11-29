@@ -5188,12 +5188,59 @@ void CardsActivity::openTrophies() {
     const ach::Facts all{earned.totalSeconds, earned.gamesPlayed, installed, ach::earnedFromPacks(earned)};
     for (const ach::Milestone& m : ach::kOverall)
         row(m_trophyTabs[1], m, all, earned.when.count(ach::overallKey(m.id)) || ach::progress(m, all) >= 1.f);
+    m_trophyTabs[2].clear();
+    m_trophyGamesBuilt = false;
     m_trophyTab = m_trophyGame.empty() ? 1 : 0;
     m_trophySel = 0;
     m_trophyScroll = 0.f;
     m_trophyOpen = true;
     m_trophyIn = m_settings.motion ? 0.f : 1.f;
     m_audio.play("show_modal");
+}
+
+// Achievements > Each game: every installed game with achievements, how many of them are earned (a
+// bar each, and the points they brought), the most complete first.
+void CardsActivity::buildTrophyGames() {
+    namespace ach = switchu::achievements;
+    m_trophyGamesBuilt = true;
+    std::vector<TrophyRow>& tab = m_trophyTabs[2];
+    tab.clear();
+    const ach::Earned earned = ach::load();
+    for (const Game& g : m_pages[kGames]) {
+        if (!g.path.empty() || !g.action.empty() || g.homebrew) continue;
+        const switchu::packs::Pack pack = switchu::packs::load(g.id);
+        int done = 0, total = 0, points = 0;
+        for (const switchu::packs::Achievement& p : pack.list) {
+            ++total;
+            if (earned.when.count(ach::key(g.id, ("p." + p.id).c_str()))) {
+                ++done;
+                points += ach::tierPoints(static_cast<ach::Tier>(1)); // (a game's own: silver)
+            }
+        }
+        const ach::Facts play{g.playSeconds};
+        for (const ach::Milestone& m : ach::kPerGame) {
+            if (!hasPerfect(m, pack)) continue;
+            ++total;
+            if (earned.when.count(ach::key(g.id, m.id)) || ach::progress(m, play) >= 1.f) {
+                ++done;
+                points += ach::tierPoints(m.tier);
+            }
+        }
+        if (!total) continue;
+        TrophyRow t;
+        t.game = true;
+        t.name = g.name;
+        t.about = trf("{n} of {total} earned", {std::to_string(done), std::to_string(total)});
+        t.done = done == total;
+        t.tier = t.done ? 2 : done ? 1 : 0;
+        t.progress = static_cast<float>(done) / static_cast<float>(total);
+        t.status = std::to_string(static_cast<int>(std::lround(t.progress * 100.f))) + "%";
+        t.points = points;
+        tab.push_back(std::move(t));
+    }
+    std::stable_sort(tab.begin(), tab.end(), [](const TrophyRow& a, const TrophyRow& b) {
+        return a.progress != b.progress ? a.progress > b.progress : a.name < b.name;
+    });
 }
 
 void CardsActivity::updateTrophies() {
@@ -5205,9 +5252,14 @@ void CardsActivity::updateTrophies() {
         m_audio.play("hide_modal");
         return;
     }
-    // L / R: this game or all games (when there's a game).
-    if (!m_trophyGame.empty() && (in.isDown(B::L) || in.isDown(B::R) || in.isDown(B::ZL) || in.isDown(B::ZR))) {
-        m_trophyTab = 1 - m_trophyTab;
+    // L / R: this game (when there's one), all games, each game.
+    if (in.isDown(B::L) || in.isDown(B::R) || in.isDown(B::ZL) || in.isDown(B::ZR)) {
+        const int first = m_trophyGame.empty() ? 1 : 0;
+        int t = m_trophyTab + (in.isDown(B::R) || in.isDown(B::ZR) ? 1 : -1);
+        if (t > 2) t = first;
+        if (t < first) t = 2;
+        m_trophyTab = t;
+        if (t == 2 && !m_trophyGamesBuilt) buildTrophyGames();
         m_trophySel = 0;
         m_trophyScroll = 0.f;
         m_audio.play("tab_transition");
@@ -5276,8 +5328,8 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
     // The tabs: this game, all games.
     const float tabY = y0 + 164.f;
     float tabX = x0;
-    for (int i = m_trophyGame.empty() ? 1 : 0; i < 2; ++i) {
-        const std::string label = i == 0 ? fit(m_fPill, m_trophyGame, 360.f) : tr("All games");
+    for (int i = m_trophyGame.empty() ? 1 : 0; i < 3; ++i) {
+        const std::string label = i == 0 ? fit(m_fPill, m_trophyGame, 260.f) : tr(i == 1 ? "All games" : "Each game");
         const nxui::Rect chip{tabX, tabY, measured(m_fPill, label).x + 40.f, 40.f};
         const bool on = i == m_trophyTab;
         if (on) {
@@ -5289,7 +5341,21 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
         textMid(r, m_fPill, label, chip.x + 20.f, chip.y + 20.f, (on ? (md ? m_m3.onPrimaryC : kWhite) : quiet).withAlpha(a));
         tabX += chip.width + 10.f;
     }
-    if (!m_trophyGame.empty()) textMid(r, m_fBody, "L R", tabX + 6.f, tabY + 20.f, quiet.withAlpha(0.7f * a), 0.85f);
+    textMid(r, m_fBody, "L R", tabX + 6.f, tabY + 20.f, quiet.withAlpha(0.7f * a), 0.85f);
+    if (m_trophyTab < 2 && !m_trophyTabs[m_trophyTab].empty()) { // this tab (+ > Achievements: the game's): how much is done
+        const auto& tabList = m_trophyTabs[m_trophyTab];
+        const int got = static_cast<int>(std::count_if(tabList.begin(), tabList.end(), [](const TrophyRow& t) { return t.done; }));
+        const int pct = static_cast<int>(std::lround(100.f * static_cast<float>(got) / static_cast<float>(tabList.size())));
+        const std::string sum = std::to_string(pct) + "%  ·  " + trf("{n} of {total} earned", {std::to_string(got), std::to_string(tabList.size())});
+        const float right = kTrophyBox.x + kTrophyBox.width - 44.f, sw = measured(m_fBody, sum).x * 0.85f;
+        const nxui::Rect sb{right - 170.f, tabY + 28.f, 170.f, 8.f};
+        if (sb.x - 10.f > tabX + 40.f) {
+            textMid(r, m_fBody, sum, right - sw, tabY + 10.f, quiet.withAlpha(a), 0.85f);
+            r.drawRoundedRect(sb, track.withAlpha(track.a * a), 4.f);
+            if (got) r.drawRoundedRect({sb.x, sb.y, std::max(8.f, sb.width * got / static_cast<float>(tabList.size())), sb.height},
+                                       hue.withAlpha(a), 4.f);
+        }
+    }
 
     // The grid: two across, scrolled to keep the chosen one in view.
     const std::vector<TrophyRow>& list = m_trophyTabs[m_trophyTab];
@@ -5324,7 +5390,7 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
             r.drawRoundedRectOutline({mx - 26.f, my - 26.f, 52.f, 52.f}, medal.withAlpha(0.55f * ca), 26.f, 2.5f);
             icon(r, "trophy", mx, my, 24.f, quiet.withAlpha(0.6f * ca));
         }
-        const int worth = t.points > 0 ? t.points : switchu::achievements::tierPoints(static_cast<switchu::achievements::Tier>(t.tier));
+        const int worth = t.points > 0 || t.game ? t.points : switchu::achievements::tierPoints(static_cast<switchu::achievements::Tier>(t.tier));
         const std::string pts = "+" + std::to_string(worth);
         const float pw = measured(m_fPill, pts).x, room = cell.width - 96.f - pw - 20.f;
         textMid(r, m_fPill, pts, cell.x + cell.width - 18.f - pw, cell.y + 26.f, (t.done ? medal : quiet).withAlpha(ca));
@@ -5340,7 +5406,7 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
     }
     r.popClipRect();
     drawHints(r, kTrophyBox.x + kTrophyBox.width - 30.f, kTrophyBox.y + kTrophyBox.height - 28.f + dy,
-              {{"L R", "This game / All games"}, {"B", "Back"}}, a);
+              {{"L R", "Tabs"}, {"B", "Back"}}, a);
 }
 
 // An achievement just earned: its medal card drops in at the top with a shine and a sound, one
