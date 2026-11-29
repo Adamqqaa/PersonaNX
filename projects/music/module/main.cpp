@@ -370,7 +370,8 @@ public:
             try {
                 ControlMessage msg;
                 if (core.tryPop(msg)) handle(msg);
-                if (completed.exchange(false) && autoAdvance) advance(true);
+                if (completed.exchange(false) && (autoAdvance || repeat != SwitubeRepeatMode_Off))
+                    advance(true); // (repeat goes on even with auto-next off: One plays it again, All moves on and loops)
                 auto error = player.takeError();
                 if (!error.empty()) core.publishBrowseError(generation, error, milliseconds());
             } catch (const std::exception& e) {

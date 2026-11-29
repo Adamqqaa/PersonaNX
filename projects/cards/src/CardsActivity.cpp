@@ -7338,9 +7338,11 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
         const nxui::Vec2 p2{c.x + std::cos(th + 0.28f) * (R - 6.f), c.y + std::sin(th + 0.28f) * (R - 6.f)};
         r.drawTriangle(c, p1, p2, nxui::Color(1.f, 1.f, 1.f, 0.07f * a));
     }
-    r.drawCircle(c, 50.f, hue(a), 48); // its label
-    r.drawCircle(c, 50.f, nxui::Color(1.f, 1.f, 1.f, 0.12f * a), 48);
-    r.drawCircle(c, 42.f, hue(a), 48);
+    // Its label fills the middle, up to the first groove (59): the cover, or the colour with the note.
+    constexpr float kLabel = 56.f;
+    r.drawCircle(c, kLabel, hue(a), 48);
+    r.drawCircle(c, kLabel, nxui::Color(1.f, 1.f, 1.f, 0.12f * a), 48);
+    r.drawCircle(c, kLabel - 6.f, hue(a), 48);
     const nxui::Texture* recordCover = nullptr;
 #ifdef SWITCHU_MENU
     if (spot && m_sp.active) {
@@ -7349,11 +7351,11 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     }
 #endif
     if (recordCover) {
-        r.drawTextureDisc(recordCover, c, 43.f, m_musicSpin, kWhite.withAlpha(a));
+        r.drawTextureDisc(recordCover, c, kLabel - 1.f, m_musicSpin, kWhite.withAlpha(a));
     } else {
-        const nxui::Vec2 dot{c.x + std::cos(m_musicSpin) * 30.f, c.y + std::sin(m_musicSpin) * 30.f};
-        r.drawCircle(dot, 4.f, nxui::Color(1.f, 1.f, 1.f, 0.6f * a), 16);
-        icon(r, "music", c.x, c.y, 34.f, md ? m_m3.onPrimary.withAlpha(a) : kWhite.withAlpha(a));
+        const nxui::Vec2 dot{c.x + std::cos(m_musicSpin) * 40.f, c.y + std::sin(m_musicSpin) * 40.f};
+        r.drawCircle(dot, 5.f, nxui::Color(1.f, 1.f, 1.f, 0.6f * a), 16);
+        icon(r, "music", c.x, c.y, 46.f, md ? m_m3.onPrimary.withAlpha(a) : kWhite.withAlpha(a));
     }
     r.drawCircle(c, 4.f, nxui::Color(0.03f, 0.03f, 0.05f, a), 16);
 
