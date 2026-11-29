@@ -10612,9 +10612,24 @@ void CardsActivity::onUpdate(float dt) {
             // this boot after a pass that failed or hit its caps (it took up to 20 s).
             std::map<std::uint64_t, PlayTotal> totals;
             bool haveTotals = false, totalsAsked = failed->load();
+            // What HOME's daemon counted: for software the console's log leaves out (NRO forwarders).
+            const auto logged = loggedTitlePlay();
+            auto fromLog = [&logged](PlayStat& s) {
+                const auto t = logged.find(s.id);
+                if (t == logged.end()) return false;
+                s.seconds = t->second.seconds;
+                s.launches = t->second.launches;
+                s.last = t->second.last;
+                return true;
+            };
             for (const std::uint64_t id : ids) {
                 PlayStatistics st;
-                if (!playStatistics(id, who, st)) continue;
+                if (!playStatistics(id, who, st)) {
+                    PlayStat s;
+                    s.id = id;
+                    if (fromLog(s)) out.push_back(s);
+                    continue;
+                }
                 if (!st.perUser && !lastAsked) {
                     last = lastPlayTimes(ids);
                     lastAsked = true;
@@ -10635,6 +10650,7 @@ void CardsActivity::onUpdate(float dt) {
                     s.seconds = t != totals.end() ? t->second.seconds : 0;
                     s.launches = t != totals.end() ? t->second.launches : 0;
                 }
+                if (!s.seconds && !s.last) fromLog(s); // (nothing in the console's log)
                 out.push_back(s);
             }
             threadDone();

@@ -93,6 +93,13 @@ GameCardState readGameCard(std::uint64_t knownTitle = 0, const std::vector<Game>
 // The .nro apps in sdmc:/switch (and one folder below), Sphaira, Discord
 // (SwitchCord) and the Homebrew Manager first.
 void loadHomebrewPlaytime(std::vector<Game>& apps);
+// What HOME's daemon counted for software (by title id): seconds, launches and last played, for
+// the ones the console's own log leaves out (NRO forwarders).
+struct LoggedPlay {
+    std::uint64_t seconds = 0, last = 0;
+    std::uint32_t launches = 0;
+};
+std::map<std::uint64_t, LoggedPlay> loggedTitlePlay();
 std::vector<Game> listHomebrew();
 std::vector<std::uint8_t> gameIcon(const Game& game); // JPEG
 // Quick checks (no names or icons read): the .nro files' paths, and how many

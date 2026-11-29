@@ -599,13 +599,15 @@ bool playTotals(AccountUidLike user, std::map<std::uint64_t, PlayTotal>& out, co
     return finish(true); // (a session still open at the end isn't counted, as there)
 }
 
-void loadHomebrewPlaytime(std::vector<Game>& apps) {
-    struct Total {
-        std::uint64_t nanoseconds = 0;
-        std::uint64_t last = 0;
-        std::uint64_t launches = 0;
-    };
-    std::map<std::string, Total> totals;
+namespace {
+struct PlayLogTotal {
+    std::uint64_t nanoseconds = 0;
+    std::uint64_t last = 0;
+    std::uint64_t launches = 0;
+};
+// The homebrew play log, added up: .nro paths, and "title:<id>" for software HOME's daemon counted.
+std::map<std::string, PlayLogTotal> readPlayLog() {
+    std::map<std::string, PlayLogTotal> totals;
     std::ifstream log(switchu::homebrew::kPlayLog);
     std::string line;
     while (std::getline(log, line)) {
@@ -620,6 +622,23 @@ void loadHomebrewPlaytime(std::vector<Game>& apps) {
         total.last = std::max(total.last, last);
         total.launches += launch;
     }
+    return totals;
+}
+} // namespace
+
+std::map<std::uint64_t, LoggedPlay> loggedTitlePlay() {
+    std::map<std::uint64_t, LoggedPlay> out;
+    for (const auto& [key, t] : readPlayLog()) {
+        if (key.rfind("title:", 0) != 0) continue;
+        const std::uint64_t id = std::strtoull(key.c_str() + 6, nullptr, 16);
+        if (!id) continue;
+        out[id] = {t.nanoseconds / 1'000'000'000ULL, t.last, static_cast<std::uint32_t>(t.launches)};
+    }
+    return out;
+}
+
+void loadHomebrewPlaytime(std::vector<Game>& apps) {
+    const auto totals = readPlayLog();
     for (Game& app : apps) {
         if (const auto it = totals.find(app.path); it != totals.end()) {
             app.playSeconds = it->second.nanoseconds / 1'000'000'000ULL;

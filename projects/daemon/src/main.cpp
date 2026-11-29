@@ -1490,6 +1490,33 @@ static void takeCompanionAsks() {
     }
 }
 
+// HomeNX: every game's time on screen, in the homebrew play log as "title:<id>". CardsNX uses it
+// only where the console's own log has nothing: NRO forwarders, whose NACP turns that log off.
+static void countGamePlay() {
+    static uint64_t tid = 0, since = 0, session = 0;
+    static bool launch = false;
+    const auto snap = daemon::app::snapshot();
+    const bool on = daemon::app::isRunning() && daemon::app::hasForeground() && !g_homebrewHostTitleId && !g_sleepInProgress;
+    const uint64_t now = on ? snap.titleId : 0;
+    if (now == tid) return;
+    if (tid) {
+        const uint64_t elapsed = armTicksToNs(armGetSystemTick() - since);
+        if (elapsed >= 1'000'000'000ULL) {
+            char id[24];
+            std::snprintf(id, sizeof(id), "title:%016lX", static_cast<unsigned long>(tid));
+            std::ofstream(homebrew::kPlayLog, std::ios::app) << elapsed << ' ' << std::max<std::time_t>(0, std::time(nullptr)) << ' '
+                                                             << launch << ' ' << std::quoted(std::string(id)) << '\n';
+            launch = false;
+        }
+    }
+    tid = now;
+    since = armGetSystemTick();
+    if (now && snap.sessionId != session) { // (a new start of it: one launch)
+        session = snap.sessionId;
+        launch = true;
+    }
+}
+
 static bool pumpForegroundAppletMessages() {
     wakeControlCacheIfUndeferred();
     const bool general = handleGeneralChannel();
@@ -2677,6 +2704,7 @@ static void mainLoop() {
     if (g_powerSequenceStarted.load() || g_sleepInProgress)
         return;
     takeCompanionAsks();
+    countGamePlay();
 
     bool didWork = false;
 
