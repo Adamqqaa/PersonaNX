@@ -83,11 +83,12 @@ sdmc:/
 - **Downloads** lists music downloaded through CardsNX or Switube. Start a downloaded track before launching a game
   to keep it playing in the background.
 - **Play SD video** in the music browser plays an MP4, MKV or WebM from `/videos` (up to 1080p).
-- During a game, open Tesla or Ultrahand, select **HomeNX Music**, and press X to start the music sysmodule.
-  The HOME player and the overlay share the same queue and volume.
+- During a game, open Tesla or Ultrahand and select **HomeNX Music**. If YouTube Music is not enabled, choose
+  **Enable YouTube Music & reboot** in the music submenu. HomeNX saves the boot flag and requests a reboot; after
+  restarting, the overlay and HOME player share the same queue and volume.
+- In HOME, **Play** and **Add to queue** start the daemon's background media service on demand. Streaming
+  continues after closing the browser and while a game is running.
 - **Playlists**: in the music browser, **Save current queue as playlist**; open it from HOME or the overlay.
-- When upgrading from a music build with autostart, rename
-  `atmosphere/contents/4200000000484D59/flags/boot2.flag` to `boot2.flag.disabled` before rebooting.
 - The YouTube Music client and background audio engine adapt source from
   [Switube by dl3g0](https://github.com/dl3g0/Switube).
 

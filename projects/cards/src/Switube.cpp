@@ -216,13 +216,12 @@ void Switube::run() {
         };
         if (!module && !connectModule() && haveRequest &&
             (onlinePlayback || !request.browsing || !youtube.handles(request.browse))) {
-            Result rc = pmshellInitialize();
-            if (R_SUCCEEDED(rc)) {
-                NcmProgramLocation location{HOMENX_MUSIC_PROGRAM_ID, NcmStorageId_None, {}};
-                u64 pid;
-                rc = pmshellLaunchProgram(0, &location, &pid);
-                pmshellExit();
-            }
+            // A sysmodule under atmosphere/contents is not an NCM application;
+            // pmshellLaunchProgram returns ApplicationNotFound (0x2008-0005).
+            // HOME already has a resident daemon, so ask it to start the shared
+            // background media service instead of trying to launch the module.
+            Result rc = switchu::menu::smi_cmd::sendSimple(
+                switchu::smi::SystemMessage::StartMedia);
             for (int i = 0; R_SUCCEEDED(rc) && i < 40 && !m_onlineAbort && !connectModule(); ++i)
                 svcSleepThread(100000000);
             if (!module) {
