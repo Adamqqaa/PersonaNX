@@ -1,6 +1,6 @@
 #pragma once
-// An Album video (.mp4 on the SD card), played in CardsNX: ffmpeg decodes it on a thread to RGBA
-// at 960x540 (the screen shows it scaled up), timed to its sound; the sound goes to SDL_mixer in
+// An Album video (.mp4 on the SD card), played in CardsNX: ffmpeg decodes it on a thread (on cores 1 / 2) to
+// RGBA at its own size (full quality; scaled down only past 1280x720), timed to its sound; the sound goes to SDL_mixer in
 // place of HOME's music, which carries on where it was afterwards. Built only when the build found
 // ffmpeg (CARDS_VIDEO); without it open() says no.
 #include <atomic>

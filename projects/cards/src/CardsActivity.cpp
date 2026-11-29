@@ -2508,6 +2508,10 @@ void CardsActivity::leave(int index, float seconds, std::function<void()> then) 
 #endif
     m_leaving = true;
     m_left = false;
+    // Settings > Sound > Music in games off: YouTube Music stops as a game (or app) starts.
+#ifdef SWITCHU_MENU
+    if (!m_settings.musicInGames && m_sp.playing) m_switube.command(Switube::Cmd::Pause);
+#endif
     m_leaveT = m_settings.motion ? 0.f : 0.98f;
     m_leaveFor = seconds * kLaunchPace[launchStyle()];
     m_leaveIndex = -1;
@@ -3690,6 +3694,12 @@ void CardsActivity::startVideo() {
 
 void CardsActivity::playVideoFile(const std::string& path) {
     stopVideo();
+#ifdef SWITCHU_MENU
+    if (m_sp.playing) { // YouTube Music stops for the video (HOME's music already gives way to its sound)
+        m_switube.command(Switube::Cmd::Pause);
+        m_videoPausedMusic = true;
+    }
+#endif
     m_video = std::make_unique<VideoPlayer>();
     if (!m_video->open(path)) {
         m_video.reset();
@@ -3701,6 +3711,12 @@ void CardsActivity::playVideoFile(const std::string& path) {
 
 void CardsActivity::stopVideo() {
     m_video.reset(); // (its thread stops; HOME's music is back)
+#ifdef SWITCHU_MENU
+    if (m_videoPausedMusic) { // and YouTube Music, where it was
+        m_videoPausedMusic = false;
+        m_switube.command(Switube::Cmd::Resume);
+    }
+#endif
     for (auto& tex : m_videoTex) tex.reset();
     m_videoTexAt = -1;
     m_videoPx.clear();
@@ -7903,6 +7919,12 @@ void CardsActivity::buildSettings() {
         m_audio.setRepeat(m_settings.repeat);
         save();
     }, "Play the same song again"));
+#ifdef SWITCHU_MENU
+    sound.rows.push_back(toggle("Music in games", [this]() { return m_settings.musicInGames; }, [this, save]() {
+        m_settings.musicInGames = !m_settings.musicInGames;
+        save();
+    }, "YouTube Music keeps playing when a game starts"));
+#endif
     sound.rows.push_back(toggle("Sounds", [this]() { return m_settings.sounds; }, [this, save]() {
         m_settings.sounds = !m_settings.sounds;
         m_audio.setSounds(m_settings.sounds, m_settings.soundVolume);

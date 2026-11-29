@@ -157,23 +157,28 @@ struct Shot {
     std::string key;
 };
 
-// The screenshots taken after `after`: the newest `most` of them, oldest first (`most` 0: none,
-// just the count). `count`, if given, gets how many screenshots there are.
-inline std::vector<Shot> newShots(const std::string& after, size_t most, u64* count) {
+// The screenshots and videos taken after `after` (and before `before`, when given: the phone
+// asking for older ones): the newest `most` of them, oldest first (`most` 0: none, just the
+// count). `count`, if given, gets how many there are.
+inline constexpr u8 kAlbumKinds = CapsAlbumFileContentsFlag_ScreenShot | CapsAlbumFileContentsFlag_Movie;
+inline bool isVideo(const CapsAlbumEntry& e) {
+    return e.file_id.content == CapsAlbumFileContents_Movie || e.file_id.content == CapsAlbumFileContents_ExtraMovie;
+}
+inline std::vector<Shot> newShots(const std::string& after, size_t most, u64* count, const std::string& before = {}) {
     std::vector<Shot> out;
     if (count) *count = 0;
     if (R_FAILED(capsaInitialize())) return out;
     for (const CapsAlbumStorage storage : {CapsAlbumStorage_Nand, CapsAlbumStorage_Sd}) {
         u64 n = 0, got = 0;
-        if (R_FAILED(capsaGetAlbumFileCountEx0(storage, CapsAlbumFileContentsFlag_ScreenShot, &n)) || n == 0) continue;
+        if (R_FAILED(capsaGetAlbumFileCountEx0(storage, kAlbumKinds, &n)) || n == 0) continue;
         if (count) *count += n;
         if (!most) continue;
         auto* list = static_cast<CapsAlbumEntry*>(nlCalloc(n, sizeof(CapsAlbumEntry)));
         if (!list) continue;
-        if (R_SUCCEEDED(capsaGetAlbumFileListEx0(storage, CapsAlbumFileContentsFlag_ScreenShot, &got, list, n)))
+        if (R_SUCCEEDED(capsaGetAlbumFileListEx0(storage, kAlbumKinds, &got, list, n)))
             for (u64 i = 0; i < std::min(got, n); ++i) {
                 std::string key = shotKey(list[i].file_id);
-                if (key <= after) continue;
+                if (key <= after || (!before.empty() && key >= before)) continue;
                 if (out.size() < most) {
                     out.push_back({list[i], std::move(key)});
                     continue;
@@ -188,21 +193,26 @@ inline std::vector<Shot> newShots(const std::string& after, size_t most, u64* co
     return out;
 }
 
-// Each one as a "photo" picture with its game's name; the newest key sent back.
+// Each one as a "photo" picture with its game's name; the newest key sent back. A video goes as
+// its Album thumbnail marked "video" (the video itself, tens of MB, plays on the Switch).
 inline std::string sendShots(Gateway& gw, const std::vector<Shot>& shots, std::string newest) {
     for (const Shot& s : shots) {
-        const u64 size = s.entry.size;
+        const bool video = isVideo(s.entry);
+        const u64 size = video ? 0x50000 : s.entry.size;
         if (size && size <= 0x200000) {
             u8* jpg = static_cast<u8*>(nlMalloc(size));
             u64 got = 0;
             bool ok = false;
             if (jpg && R_SUCCEEDED(capsaInitialize())) {
-                ok = R_SUCCEEDED(capsaLoadAlbumFile(&s.entry.file_id, &got, jpg, size)) && got > 0 && got <= size;
+                const Result rc = video ? capsaLoadAlbumFileThumbnail(&s.entry.file_id, &got, jpg, size)
+                                        : capsaLoadAlbumFile(&s.entry.file_id, &got, jpg, size);
+                ok = R_SUCCEEDED(rc) && got > 0 && got <= size;
                 capsaExit();
             }
             if (ok) {
                 const u64 app = s.entry.file_id.application_id;
-                sendPicture(gw, "photo", s.key, "\"game\":" + jsonText(app ? gameName(app) : std::string()) + ",", jpg, got);
+                sendPicture(gw, "photo", s.key, std::string(video ? "\"video\":true," : "") + "\"game\":"
+                            + jsonText(app ? gameName(app) : std::string()) + ",", jpg, got);
             }
             nlFree(jpg);
         }
@@ -454,10 +464,14 @@ inline void answer(Gateway& gw, const std::string& text) {
             g_launch.store(id);
             gw.sendText("{\"type\":\"toast\",\"text\":\"Starting it on your Switch\"}");
         }
-    } else if (cmd == "album") {
-        std::string after = str("after");
-        if (after.size() > 16 || after.find_first_not_of("0123456789") != std::string::npos) after.clear();
-        sendShots(gw, newShots(after, after.empty() ? 6 : 12, nullptr), after);
+    } else if (cmd == "album") { // the new ones since `after`, or (Load older) the 12 before `before`
+        auto key = [&](const char* name) {
+            std::string k = str(name);
+            return k.size() > 16 || k.find_first_not_of("0123456789") != std::string::npos ? std::string() : k;
+        };
+        const std::string after = key("after"), before = key("before");
+        if (!before.empty()) sendShots(gw, newShots("", 12, nullptr, before), "");
+        else sendShots(gw, newShots(after, after.empty() ? 12 : 24, nullptr), after);
     } else if (cmd == "profile") {
         sendProfile(gw);
     } else if (cmd == "friends") {

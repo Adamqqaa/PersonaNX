@@ -1,6 +1,7 @@
 #include "VideoPlayer.hpp"
 
 #include <switch.h>
+#include <nxui/core/ThreadPool.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -20,7 +21,7 @@ extern "C" {
 
 namespace cards {
 namespace {
-constexpr int kOutW = 960, kOutH = 540; // (half the work of 1280x720; the screen scales it up)
+constexpr int kMaxW = 1280, kMaxH = 720; // the screen's size: a 720p video (the Album's) shows as it is, a bigger one scaled to fit
 std::uint64_t nowNs() { return armTicksToNs(armGetSystemTick()); }
 void nap(int ms) { svcSleepThread(static_cast<std::int64_t>(ms) * 1'000'000LL); }
 } // namespace
@@ -41,7 +42,7 @@ void VideoPlayer::close() {
 bool VideoPlayer::takeFrame(std::vector<std::uint8_t>& rgba, int& w, int& h) {
     std::lock_guard<std::mutex> lk(m_frameMu);
     if (!m_fresh) return false;
-    rgba = m_frame;
+    rgba.swap(m_frame); // (the screen takes it; its old buffer goes back to be filled)
     w = m_w;
     h = m_h;
     m_fresh = false;
@@ -95,6 +96,10 @@ bool VideoPlayer::open(const std::string& path) {
 
 void VideoPlayer::run(std::string path) {
 #ifdef CARDS_VIDEO
+    // Off core 0: every new thread starts on the screen's core at a low priority, and there the
+    // video only got the gaps between HOME's frames (it lagged) while cores 1 and 2 sat idle.
+    nxui::moveToWorkerCores();
+    svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2D);
     AVFormatContext* fmt = nullptr;
     // "file:" first: ffmpeg reads "sdmc:/..." as a protocol called sdmc (so nothing opened).
     const std::string url = path.rfind("file:", 0) == 0 ? path : "file:" + path;
@@ -114,7 +119,7 @@ void VideoPlayer::run(std::string path) {
         AVCodecContext* c = avcodec_alloc_context3(codec);
         if (!c) return nullptr;
         avcodec_parameters_to_context(c, fmt->streams[index]->codecpar);
-        c->thread_count = 3;
+        c->thread_count = 1; // (decoded here, on cores 1 / 2: ffmpeg's own threads would start on the screen's core)
         if (avcodec_open2(c, codec, nullptr) < 0) avcodec_free_context(&c);
         return c;
     };
@@ -148,7 +153,7 @@ void VideoPlayer::run(std::string path) {
     m_wallStart.store(nowNs());
 
     SwsContext* sws = nullptr;
-    std::vector<std::uint8_t> rgba(static_cast<size_t>(kOutW) * kOutH * 4);
+    std::vector<std::uint8_t> rgba; // (swapped with the one shown: no copying 3.5 MB a frame)
     AVPacket* pkt = av_packet_alloc();
     AVFrame* frame = av_frame_alloc();
     const AVRational vtb = fmt->streams[vi]->time_base;
@@ -160,17 +165,26 @@ void VideoPlayer::run(std::string path) {
         while (!m_stop.load() && !m_seekWanted.load() && (m_paused.load() || clock() + 0.005 < pts)) nap(4); // its time
         if (m_stop.load() || m_seekWanted.load()) return;
         if (clock() > pts + 0.12) return; // late: dropped, to catch up
-        sws = sws_getCachedContext(sws, f->width, f->height, static_cast<AVPixelFormat>(f->format), kOutW, kOutH, AV_PIX_FMT_RGBA,
-                                   SWS_BILINEAR, nullptr, nullptr, nullptr);
+        // Full quality: its own size (only the colours converted, no scaling), unless it's bigger than the screen.
+        int outW = f->width, outH = f->height;
+        if (outW > kMaxW || outH > kMaxH) {
+            const double k = std::min(static_cast<double>(kMaxW) / outW, static_cast<double>(kMaxH) / outH);
+            outW = static_cast<int>(outW * k) & ~1;
+            outH = static_cast<int>(outH * k) & ~1;
+        }
+        const bool same = outW == f->width && outH == f->height;
+        sws = sws_getCachedContext(sws, f->width, f->height, static_cast<AVPixelFormat>(f->format), outW, outH, AV_PIX_FMT_RGBA,
+                                   same ? SWS_POINT : SWS_BILINEAR, nullptr, nullptr, nullptr);
         if (!sws) return;
+        rgba.resize(static_cast<size_t>(outW) * outH * 4);
         std::uint8_t* dst[1] = {rgba.data()};
-        const int lines[1] = {kOutW * 4};
+        const int lines[1] = {outW * 4};
         sws_scale(sws, f->data, f->linesize, 0, f->height, dst, lines);
         {
             std::lock_guard<std::mutex> lk(m_frameMu);
-            m_frame = rgba;
-            m_w = kOutW;
-            m_h = kOutH;
+            m_frame.swap(rgba);
+            m_w = outW;
+            m_h = outH;
             m_fresh = true;
         }
         m_pos.store(static_cast<float>(pts));

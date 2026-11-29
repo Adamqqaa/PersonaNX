@@ -37,6 +37,7 @@ struct Settings {
     int musicVolume = 60;     // 0..100
     bool shuffle = false;
     bool repeat = false;      // the same song again
+    bool musicInGames = true; // YouTube Music keeps playing when a game starts (Settings > Sound)
     bool sounds = true;
     int soundVolume = 80;     // 0..100
     bool players = true;      // Nextendo's green dots
@@ -122,6 +123,7 @@ struct Settings {
             musicVolume = j.value("musicVolume", musicVolume);
             shuffle = j.value("shuffle", shuffle);
             repeat = j.value("repeat", repeat);
+            musicInGames = j.value("musicInGames", musicInGames);
             sounds = j.value("sounds", sounds);
             soundVolume = j.value("soundVolume", soundVolume);
             players = j.value("players", players);
@@ -199,7 +201,7 @@ struct Settings {
     }
 
     void save() const {
-        nlohmann::json j = {{"music", music}, {"musicVolume", musicVolume}, {"shuffle", shuffle}, {"repeat", repeat},
+        nlohmann::json j = {{"music", music}, {"musicVolume", musicVolume}, {"shuffle", shuffle}, {"repeat", repeat}, {"musicInGames", musicInGames},
                             {"sounds", sounds}, {"soundVolume", soundVolume}, {"players", players},
                             {"motion", motion}, {"bgMotion", bgMotion}, {"startPage", startPage}, {"pageOrder", pageOrder},
                             {"sortOrder", sort}, {"haze", haze}, {"boxArt", boxArt}, {"accent", accent},
