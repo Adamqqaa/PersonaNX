@@ -3223,17 +3223,26 @@ void CardsActivity::pumpDaemon() {
                 if ((n.payload & switchu::ns::AppViewFlag_IsGameCardInserted) || m_gameCard.contains(n.app_id))
                     invalidateGameCard();
                 break;
-            case M::CompanionLaunch: // the companion app: play it, as if chosen here (not past the lock screen)
+            case M::CompanionLaunch: { // the companion app: play it, as if chosen here (not past the lock screen)
+                std::string nro; // (app_id 1: the homebrew in companion_nro.txt)
+                if (n.app_id == 1)
+                    if (FILE* f = std::fopen("sdmc:/config/CardsNX/companion_nro.txt", "r")) {
+                        char line[512] = {};
+                        if (std::fgets(line, sizeof(line), f)) nro = line;
+                        std::fclose(f);
+                    }
+                auto bare = [](const std::string& p) { return p.rfind("sdmc:", 0) == 0 ? p.substr(5) : p; };
                 if (!m_locked && !m_asleep)
                     for (const auto& page : m_pages)
                         for (const Game& g : page)
-                            if (g.id == n.app_id && g.action.empty()) {
+                            if ((nro.empty() ? g.id == n.app_id : !g.path.empty() && bare(g.path) == bare(nro)) && g.action.empty()) {
                                 const Game copy = g;
                                 if (copy.path.empty()) launchGame(copy);
                                 else openNro(copy.path);
                                 return;
                             }
                 break;
+            }
             case M::CompanionSettings: // the companion app changed some settings: in use now
                 if (takePhoneSettings(m_settings)) {
                     applyLayout(m3(), halo());

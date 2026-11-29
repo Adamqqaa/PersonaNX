@@ -1272,6 +1272,10 @@ static bool sendViewFlagsUpdates() {
             }
         }
         if (newFlags != oldFlags) {
+            if ((oldFlags & switchu::ns::AppViewFlag_IsDownloading) && !(newFlags & switchu::ns::AppViewFlag_IsDownloading)
+                && (newFlags & switchu::ns::AppViewFlag_CanLaunch))
+                switchu::daemon::achievements_watch::alertPhone("Download finished: "
+                                                                + switchu::daemon::presence::detail::gameName(records[i].id));
             pushNotification(smi::MenuMessage::AppViewFlagsUpdate,
                              records[i].id, newFlags);
             ++pushed;
@@ -1475,6 +1479,12 @@ static void takeLaunchRequests() {
 static u64 g_phoneLaunch = 0, g_phoneLaunchAt = 0;
 static void takeCompanionAsks() {
     if (switchu::daemon::companion::takeSettingsNews()) pushNotification(smi::MenuMessage::CompanionSettings);
+    if (const int p = switchu::daemon::companion::takePower()) { // the phone: sleep, power off, restart
+        switchu::FileLog::log("[companion] power %d asked", p);
+        startPowerSequence("companion", p == 1 ? smi::SystemMessage::EnterSleep : p == 2 ? smi::SystemMessage::Shutdown
+                                                                                         : smi::SystemMessage::Reboot);
+        return;
+    }
     if (const u64 tid = switchu::daemon::companion::takeLaunch()) {
         g_phoneLaunch = tid;
         g_phoneLaunchAt = armGetSystemTick();

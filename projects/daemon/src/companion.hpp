@@ -9,6 +9,8 @@
 // newlib heap, the small WebSocket client, the shared network start.
 #include "achievements_watch.hpp"
 #include "presence.hpp"
+#include "remote.hpp"
+#include <switube/ipc_protocol.h>
 
 #include <switchu/achievements.hpp>
 #include <switchu/control_cache.hpp>
@@ -449,6 +451,66 @@ inline bool setSetting(const nlohmann::json& m) {
     return false;
 }
 
+// YouTube Music (the music module's service, when it's running): do `act` (toggle, next, prev,
+// volume), then say what's playing. The cover is YouTube's picture of the track (the phone loads it).
+inline std::string musicJson(const std::string& act, int value) {
+    const auto name = smEncodeName(HOMENX_MUSIC_SERVICE);
+    u8 registered = 0;
+    Service s{};
+    if (R_FAILED(tipcDispatchInOut(smGetServiceSessionTipc(), 65100, name, registered)) || !registered
+        || R_FAILED(smGetService(&s, HOMENX_MUSIC_SERVICE)))
+        return "{\"type\":\"music\",\"on\":false}";
+    if (act == "toggle") serviceDispatch(&s, SwitubeIpcCommand_PlayPause);
+    else if (act == "next") serviceDispatch(&s, SwitubeIpcCommand_Next);
+    else if (act == "prev") serviceDispatch(&s, SwitubeIpcCommand_Previous);
+    else if (act == "volume") {
+        const u32 v = static_cast<u32>(std::clamp(value, 0, 100)) * 10;
+        serviceDispatchIn(&s, SwitubeIpcCommand_SetVolume, v);
+    }
+    SwitubeIpcStatus st{};
+    const bool ok = R_SUCCEEDED(serviceDispatchOut(&s, SwitubeIpcCommand_GetStatus, st));
+    const bool track = ok && (st.flags & SwitubeStatusFlag_HasTrack);
+    std::string id;
+    if (track && st.queue_index < st.queue_count) {
+        SwitubeIpcBrowseItem item{};
+        const u32 at = st.queue_index;
+        if (R_SUCCEEDED(serviceDispatchInOut(&s, SwitubeIpcCommand_GetQueueItem, at, item))) {
+            std::string d(item.detail, strnlen(item.detail, sizeof(item.detail)));
+            if (const auto colon = d.find(':'); colon != std::string::npos) d = d.substr(colon + 1);
+            if (d.size() == 11 && d.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") == std::string::npos)
+                id = d;
+        }
+    }
+    serviceClose(&s);
+    auto text = [](const char* p, size_t n) { return jsonText(std::string(p, strnlen(p, n))); };
+    return std::string("{\"type\":\"music\",\"on\":true,\"playing\":") + (ok && st.playback_state == SwitubePlaybackState_Playing ? "true" : "false")
+         + ",\"title\":" + (track ? text(st.title, sizeof(st.title)) : std::string("\"\"")) + ",\"artist\":"
+         + (track ? text(st.artist, sizeof(st.artist)) : std::string("\"\"")) + ",\"volume\":"
+         + std::to_string(std::min<u32>(st.volume_permille, 1000) / 10) + ",\"id\":\"" + id + "\"}";
+}
+
+// Homebrew on the SD card (switch/*.nro and switch/*/*.nro), by their own names.
+inline std::string homebrewJson() {
+    std::vector<std::pair<std::string, std::string>> list; // name, path
+    std::error_code ec;
+    auto add = [&](const std::filesystem::path& p) {
+        if (list.size() < 300 && p.extension() == ".nro") list.emplace_back(nroName(p.string()), p.string());
+    };
+    for (const auto& e : std::filesystem::directory_iterator("sdmc:/switch", ec)) {
+        if (e.is_regular_file(ec)) add(e.path());
+        else if (e.is_directory(ec))
+            for (const auto& f : std::filesystem::directory_iterator(e.path(), ec))
+                if (f.is_regular_file(ec)) add(f.path());
+    }
+    std::sort(list.begin(), list.end());
+    std::string out = "{\"type\":\"homebrew\",\"list\":[";
+    for (size_t i = 0; i < list.size(); ++i)
+        out += std::string(i ? "," : "") + "{\"name\":" + jsonText(list[i].first) + ",\"path\":" + jsonText(list[i].second) + "}";
+    return out + "]}";
+}
+
+inline std::atomic<int> g_power{0}; // the phone asked: 1 sleep, 2 power off, 3 restart
+
 // One message from the phone.
 inline void answer(Gateway& gw, const std::string& text) {
     const auto m = nlohmann::json::parse(text, nullptr, false);
@@ -486,6 +548,38 @@ inline void answer(Gateway& gw, const std::string& text) {
         gw.sendText(settingsJson());
     } else if (cmd == "set") {
         if (setSetting(m)) gw.sendText(settingsJson());
+    } else if (cmd == "pad") { // the remote: the buttons held, the left stick
+        auto num = [&](const char* k) { return m.contains(k) && m[k].is_number() ? m[k].get<double>() : 0.0; };
+        remote::pad(static_cast<u64>(std::max(0.0, num("b"))), static_cast<float>(num("x")), static_cast<float>(num("y")));
+    } else if (cmd == "type") {
+        remote::type(str("text"));
+        gw.sendText("{\"type\":\"toast\",\"text\":\"Typed on your Switch\"}");
+    } else if (cmd == "key") {
+        if (m.contains("k") && m["k"].is_number_integer()) remote::key(m["k"].get<int>());
+    } else if (cmd == "music") {
+        gw.sendText(musicJson(str("a"), m.contains("v") && m["v"].is_number() ? m["v"].get<int>() : 0));
+    } else if (cmd == "sys") {
+        const int b = remote::brightness(m.contains("brightness") && m["brightness"].is_number() ? m["brightness"].get<int>() : -1);
+        gw.sendText("{\"type\":\"sys\",\"brightness\":" + std::to_string(b) + "}");
+    } else if (cmd == "power") {
+        const int p = m.contains("p") && m["p"].is_number_integer() ? m["p"].get<int>() : 0;
+        if (p >= 1 && p <= 3) {
+            g_power.store(p);
+            gw.sendText(std::string("{\"type\":\"toast\",\"text\":\"") + (p == 1 ? "Going to sleep" : p == 2 ? "Turning off" : "Restarting") + "\"}");
+        }
+    } else if (cmd == "find") {
+        gw.sendText("{\"type\":\"toast\",\"text\":\"Buzzing its controllers\"}");
+        remote::rumble();
+    } else if (cmd == "homebrew") {
+        gw.sendText(homebrewJson());
+    } else if (cmd == "nro") { // open homebrew: the menu finds it in its list (companion_nro.txt) and opens it
+        const std::string path = str("path");
+        if (path.rfind("sdmc:/switch/", 0) == 0 && path.size() > 4 && path.size() < 400 && path.find("..") == std::string::npos
+            && path.compare(path.size() - 4, 4, ".nro") == 0) {
+            std::ofstream("sdmc:/config/CardsNX/companion_nro.txt", std::ios::trunc) << path;
+            g_launch.store(1);
+            gw.sendText("{\"type\":\"toast\",\"text\":\"Opening it on your Switch\"}");
+        }
     }
 }
 
@@ -595,6 +689,15 @@ inline void threadFunc(void*) {
                 continue;
             }
             for (const std::string& m : msgs) answer(gw, m);
+            remote::idle();
+            { // alerts (achievements, downloads) to the phone
+                std::vector<std::string> alerts;
+                {
+                    std::lock_guard lock(achievements_watch::g_alertMu);
+                    alerts.swap(achievements_watch::g_alerts);
+                }
+                for (const std::string& a : alerts) gw.sendText("{\"type\":\"alert\",\"text\":" + jsonText(a) + "}");
+            }
             svcSleepThread(200'000'000ULL);
         } catch (...) {
             gw.close();
@@ -613,6 +716,7 @@ inline void threadFunc(void*) {
 
 inline u64 takeLaunch() { return detail::g_launch.exchange(0); }
 inline bool takeSettingsNews() { return detail::g_settingsNew.exchange(false); }
+inline int takePower() { return detail::g_power.exchange(0); }
 
 inline void start() {
     if (detail::g_started) return;
