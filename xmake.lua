@@ -189,9 +189,16 @@ target("SwitchU")
     -- CardsNX as HOME (NXToggle > Home screen): its screen, built in; its files
     -- (fonts, icons, the GameTDB index) ship in switch/SwitchU/cards/.
     add_files("projects/cards/src/Audio.cpp", "projects/cards/src/CardsActivity.cpp", "projects/cards/src/Library.cpp",
-              "projects/cards/src/GameCard.cpp", "projects/cards/src/Mtp.cpp", "projects/cards/src/Spotify.cpp",
+              "projects/cards/src/GameCard.cpp", "projects/cards/src/Mtp.cpp", "projects/cards/src/Switube.cpp",
               "projects/cards/src/VideoPlayer.cpp")
-    on_load(function(target) -- ffmpeg from devkitPro's portlibs (CardsNX's Album videos, VideoPlayer.cpp)
+    add_files("projects/updater/src/Catalog.cpp") -- homebrew updates, as the Homebrew Manager finds them
+    add_includedirs("projects/cards/src", {public = false})
+    add_defines("HOMENX_UPDATER_SHARED_NETWORK", homenx_build_define)
+    on_load(function (target)
+        import("scripts.stamp")
+        local revision = stamp.revision(os.projectdir())
+        target:add("defines", string.format('HOMENX_GIT="%s"', revision and revision:sub(1, 12) or "unknown"))
+        -- ffmpeg from devkitPro's portlibs (CardsNX's Album videos, VideoPlayer.cpp)
         local pc = path.join(os.getenv("DEVKITPRO") or "/opt/devkitpro", "portlibs/switch/bin/aarch64-none-elf-pkg-config")
         if not os.isfile(pc) then return end
         local out = try { function ()
@@ -204,9 +211,6 @@ target("SwitchU")
         end
         target:add("defines", "CARDS_VIDEO=1") -- (without ffmpeg the player is left out)
     end)
-    add_files("projects/updater/src/Catalog.cpp") -- homebrew updates, as the Homebrew Manager finds them
-    add_includedirs("projects/cards/src", {public = false})
-    add_defines("HOMENX_UPDATER_SHARED_NETWORK")
     add_links("minizip")
     add_packages("nlohmann_json", "fmt", "libsdl", "libsdl_mixer", "libsdl_ttf", "zlib", "libwebp", "libcurl", "curlpp")
     add_linkgroups("SDL2_ttf", "harfbuzz-subset", "harfbuzz", "freetype", "png16", "bz2", "z", {group = true})
@@ -286,6 +290,10 @@ target("SwitchU")
         add_deps("switchu-daemon")
 
         add_defines("SWITCHU_MENU")
+        add_defines("HOMENX_NATIVE_YOUTUBE")
+        add_includedirs("projects/media/online", "projects/media/upstream")
+        add_files("projects/media/online/*.cpp", "projects/media/upstream/NXConsoleLog.cpp")
+        add_linkgroups("avformat", "avcodec", "swresample", "avutil", "dav1d", "bz2", "z", {group = true})
         set_values("switch.name",    "switchu-menu")
         set_values("switch.author",  "PoloNX")
         set_values("switch.version", version)
@@ -497,6 +505,30 @@ target("switchu-daemon")
     add_deps("atmosphere-stratosphere")
 
     add_files("projects/daemon/src/**.cpp")
+    add_files("projects/media/engine/background_backend.cpp",
+              "projects/media/source/ipc_server.c",
+              "projects/media/source/switube_service.cpp",
+              "projects/media/source/service_core.cpp",
+              "projects/media/vendor/nestegg/nestegg.c",
+              "projects/media/source/ffmpeg_stubs.c",
+              "projects/media/source/ffmpeg_custom_list.c",
+              "projects/media/upstream/yt_engine.cpp",
+              "projects/media/upstream/yt_audio_player.cpp",
+              "projects/media/upstream/NXAudioSink.cpp",
+              "projects/media/upstream/NXConsoleLog.cpp",
+              {cxflags = "-Os"})
+    add_includedirs("projects/media/vendor/nestegg/include", "projects/media/engine", "projects/media/source", "projects/media/upstream")
+    add_defines("SWITUBE_BACKGROUND_SERVICE")
+    add_linkgroups("avformat", "avcodec", "swresample", "avutil", "opus",
+                   "ogg", "bz2", "z", "m", {group = true})
+    add_ldflags("-Wl,--wrap=memalign", {force = true})
+
+    after_install(function (target)
+        local dest = path.join(target:installdir(), "switch", "SwitchU", "bin")
+        os.mkdir(dest)
+        os.cp(path.join(os.projectdir(), "projects/media/LICENSE.switube"), dest)
+    end)
+
 
     add_includedirs("projects/common/include", {public = false})
     add_includedirs("lib/Atmosphere-libs/libstratosphere/include")
@@ -529,4 +561,62 @@ target("switchu-daemon")
     set_values("switch.tid",     "0100000000001000")
     set_values("switch.json",    "projects/daemon/daemon.json")
     set_values("switch.format",  "nsp")
+target_end()
+
+target("homenx-video")
+    set_kind("binary")
+    if not is_plat("cross") or has_config("homebrew") then
+        set_enabled(false)
+        return
+    end
+    set_toolchains("devkita64")
+    set_languages("c++20")
+    add_rules("switch")
+    add_files("projects/media/video/main.cpp")
+    add_packages("libsdl")
+    add_linkgroups("SDL2", "EGL", "glapi", "drm_nouveau", "avformat", "avcodec",
+                   "swresample", "swscale", "avutil", "dav1d", "bz2", "z", "nx", {group = true})
+    set_values("switch.name", "homenx-video")
+    set_values("switch.author", "HomeNX")
+    set_values("switch.version", version)
+    set_values("switch.icon", "projects/manager/icon.jpg")
+    set_values("switch.format", "nro")
+target_end()
+
+target("homenx-music")
+    set_kind("binary")
+    if not is_plat("cross") or has_config("homebrew") then
+        set_enabled(false)
+        return
+    end
+    set_toolchains("devkita64")
+    set_languages("c++20")
+    add_rules("switch")
+    add_defines("HOMENX_STREAMING_MODULE")
+    add_includedirs("lib/nxui/include", "projects/common/include", "projects/media/source",
+                    "projects/media/online", "projects/media/upstream")
+    add_ldflags("-Wl,--wrap=csrngInitialize,--wrap=csrngExit,--wrap=csrngGetRandomBytes", {force = true})
+    add_files("projects/music/module/main.cpp", "projects/music/module/curl_entropy.c", "projects/media/source/ipc_server.c",
+              "projects/media/source/service_core.cpp", "projects/media/source/switube_service.cpp",
+              "projects/media/source/ffmpeg_custom_list.c", "projects/media/source/ffmpeg_stubs.c",
+              "projects/media/online/yt_music_client.cpp", "projects/media/online/yt_audio_player.cpp",
+              "projects/media/online/media_transfer.cpp", "projects/media/online/pcm_output.cpp",
+              "projects/media/upstream/NXConsoleLog.cpp")
+    add_packages("libcurl", "nlohmann_json")
+    add_linkgroups("avformat", "avcodec", "swresample",
+                   "avutil", "opus", "vorbis", "ogg", "curl", "bz2", "z", "nx", {group = true})
+    set_values("switch.name", "homenx-music")
+    set_values("switch.tid", "4200000000484D59")
+    set_values("switch.json", "projects/music/module/music.json")
+    set_values("switch.format", "nsp")
+    after_build(function ()
+        os.vrunv("make", {"-C", path.join(os.projectdir(), "projects/music/overlay")})
+    end)
+    after_install(function (target)
+        -- Older staging directories may still contain the boot-time launch flag.
+        os.tryrm(path.join(target:installdir(), "atmosphere", "contents", "4200000000484D59", "flags", "boot2.flag"))
+        local overlays = path.join(target:installdir(), "switch", ".overlays")
+        os.mkdir(overlays)
+        os.cp(path.join(os.projectdir(), "projects/music/overlay/homenx-music.ovl"), overlays)
+    end)
 target_end()

@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 # Apply the build number to the environment table
-export HOMENX_BUILD=189
+export HOMENX_BUILD=258-nightly
 
 # Resolve the repository from this script's location.
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,12 +11,13 @@ cd "$REPO_ROOT"
 
 # Configuration — override any of these with environment variables.
 export DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"
-# Some devkitPro installs lack half the portlibs this build needs (libjpeg for
-# libstratosphere, curl's metadata for the overlay). When the default is one of
-# those, prefer the fuller install under the devkitA64 rootfs.
-if [ ! -f "$DEVKITPRO/portlibs/switch/include/jpeglib.h" ] \
-    && [ -f "$HOME/Work/devkita64-rootfs/opt/devkitpro/portlibs/switch/include/jpeglib.h" ]; then
-    export DEVKITPRO="$HOME/Work/devkita64-rootfs/opt/devkitpro"
+# Use the alternate root only if it supplies both required media libraries.
+fallback_devkitpro="$HOME/Work/devkita64-rootfs/opt/devkitpro"
+if { [[ ! -f "$DEVKITPRO/portlibs/switch/include/jpeglib.h" ]] ||
+     [[ ! -f "$DEVKITPRO/portlibs/switch/lib/libavformat.a" ]]; } &&
+   [[ -f "$fallback_devkitpro/portlibs/switch/include/jpeglib.h" ]] &&
+   [[ -f "$fallback_devkitpro/portlibs/switch/lib/libavformat.a" ]]; then
+    export DEVKITPRO="$fallback_devkitpro"
 fi
 export PATH="$HOME/.local/bin:$PATH"
 
@@ -49,6 +50,12 @@ step() {
 command -v xmake >/dev/null || die "xmake is not installed"
 command -v make >/dev/null || die "make is not installed"
 command -v zip >/dev/null || die "zip is not installed"
+command -v cmake >/dev/null || die "cmake is not installed"
+command -v python3 >/dev/null || die "python3 is not installed"
+[[ -f "$DEVKITPRO/portlibs/switch/lib/libavformat.a" ]] ||
+    die "Missing libavformat.a under $DEVKITPRO/portlibs/switch/lib (switch-ffmpeg)"
+[[ -f "$DEVKITPRO/portlibs/switch/include/jpeglib.h" ]] ||
+    die "Missing jpeglib.h under $DEVKITPRO/portlibs/switch/include (switch-libjpeg-turbo)"
 
 # Match the output layout used by the packaging steps below.
 step "Configuring HomeNX"
@@ -63,7 +70,7 @@ rm -f "$RELEASE_DIR/switchu-daemon"
 xmake b switchu-daemon
 
 step "Building HomeNX applications"
-xmake b -j"$JOBS" CardsNX SwitchU HomeNX-Loader Homebrew-Manager SwitchU-Manager
+xmake b -j"$JOBS" CardsNX SwitchU HomeNX-Loader Homebrew-Manager SwitchU-Manager homenx-video homenx-music
 
 step "Building the achievements overlay (Tesla/Ultrahand .ovl)"
 make -C "$REPO_ROOT/projects/achievements" -j"$JOBS"
@@ -81,6 +88,9 @@ BIN_DIR="$SD_ROOT/switch/SwitchU/bin"
 mkdir -p "$BIN_DIR" \
     "$SD_ROOT/switch/SwitchU/cards" \
     "$SD_ROOT/switch/SwitchU/lockscreen"
+
+require_file "$SD_ROOT/switch/.overlays/homenx-music.ovl"
+require_file "$SD_ROOT/atmosphere/contents/4200000000484D59/exefs.nsp"
 
 # Build marker used by the updater
 mkdir -p "$SD_ROOT/switch/SwitchU"
@@ -145,7 +155,7 @@ rm -f -- "$ZIP_PATH"
 
 (
     cd "$SD_ROOT"
-    zip -qr "$ZIP_PATH" .
+    zip -qr "$ZIP_PATH" . -x 'atmosphere/contents/4200000000484D58' 'atmosphere/contents/4200000000484D58/*'
 )
 
 # Summary.

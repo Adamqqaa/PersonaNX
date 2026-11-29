@@ -1,6 +1,9 @@
 #include "switchu/build_number.hpp"
 #include "CardsActivity.hpp"
 #include "GameCardPresentation.hpp"
+#ifdef HOMENX_NATIVE_YOUTUBE
+#include "NativeYoutube.hpp"
+#endif
 
 #include "social/NotificationLog.hpp"
 
@@ -75,10 +78,11 @@ void applyLayout(bool m3, bool halo) {
 constexpr float kM3Left = 131.f, kM3Right = 1253.f;
 constexpr float kM3CardsRight = 1184.f; // (the cards: four whole ones; the next slides in from here)
 // The top bar: menu, Discord and sort on the left; the pill (you,
-// the time, battery, free space, Nextendo) ends at kPillRight; then the bell,
+// the time, battery, free space, Nextendo) is centered between sort and the bell;
 // music, power and settings.
-constexpr float kMenuX = 134.f, kDiscordX = 219.f, kSortX = 304.f, kPillRight = 872.f;
+constexpr float kMenuX = 134.f, kDiscordX = 219.f, kSortX = 304.f;
 constexpr float kBellX = 908.f, kMusicX = 976.f, kPowerX = 1061.f, kGearX = 1146.f;
+constexpr float kPillCenterX = (kSortX + kCircle * 0.5f + kBellX - 26.f) * 0.5f;
 // Settings: sections on the left, rows on the right.
 const nxui::Rect kSheet{120.f, 52.f, 1040.f, 616.f};
 constexpr float kSecX = 142.f, kSecW = 236.f, kSecH = 54.f, kSheetTop = 146.f;
@@ -567,19 +571,19 @@ bool parseUid(const std::string& hex, AccountUidLike& out) {
 }
 
 // Popup sizes: at most kPopupRows rows show (more scroll with the choice).
-constexpr size_t kPopupRows = 9;
-void popupGeometry(size_t rows, nxui::Rect& box, float& rowH) {
-    const float w = 600.f;
-    rows = std::min(rows, kPopupRows);
-    rowH = std::min(56.f, (650.f - 84.f - 44.f) / static_cast<float>(std::max<size_t>(1, rows)));
+constexpr size_t kPopupRows = 9, kMusicPopupRows = 7;
+void popupGeometry(size_t rows, nxui::Rect& box, float& rowH, bool music) {
+    const float w = music ? 800.f : 600.f;
+    rows = std::min(rows, music ? kMusicPopupRows : kPopupRows);
+    rowH = std::min(music ? 72.f : 56.f, (650.f - 84.f - 44.f) / static_cast<float>(std::max<size_t>(1, rows)));
     const float h = 84.f + 44.f + rowH * static_cast<float>(rows); // (44: the buttons' hints at its foot)
     box = {(1280.f - w) * 0.5f, (720.f - h) * 0.5f, w, h};
 }
 
 // The first row shown: the chosen one kept in the middle when they don't all fit.
-size_t popupTop(size_t rows, int chosen) {
-    if (rows <= kPopupRows) return 0;
-    return static_cast<size_t>(std::clamp(chosen - static_cast<int>(kPopupRows / 2), 0, static_cast<int>(rows - kPopupRows)));
+size_t popupTop(size_t rows, int chosen, size_t visibleRows) {
+    if (rows <= visibleRows) return 0;
+    return static_cast<size_t>(std::clamp(chosen - static_cast<int>(visibleRows / 2), 0, static_cast<int>(rows - visibleRows)));
 }
 
 // Quick Settings: the panel on the right and where its parts sit in it.
@@ -820,6 +824,7 @@ bool CardsActivity::onCreate() {
     const bool stale = atBoot || nowSec - m_settings.listsAt > 30 * 60 || nowSec < m_settings.listsAt;
     bool scanned = false;
     if (loadLists(m_pages[kGames], m_pages[kHomebrew])) {
+        loadHomebrewPlaytime(m_pages[kHomebrew]);
         // Old lists: the games are read again (the console's lists, quick: what was played
         // since); the .nro files only when their paths changed, in the first look for new
         // software: reading all of them at start took 22 s and froze HOME. Both once the
@@ -1092,6 +1097,9 @@ void CardsActivity::onDestroy() {
         std::error_code ec;
         std::filesystem::remove(kCardsStarting, ec); // (it closed as it should)
     }
+    m_switubeCoverCancel = true;
+    if (m_switubeCoverJob.valid()) m_switubeCoverJob.wait();
+    m_switube.stop();
     stopPairing();
     if (m_friendCodeJob.valid()) m_friendCodeJob.wait();
     if (m_keyCheckJob.valid()) m_keyCheckJob.wait();
@@ -1144,7 +1152,7 @@ bool CardsActivity::wantsFullRate() const {
     if (m_time - m_pictureInAt < 0.4f) return true; // cards fade in 0.35 s, thumbnails 0.2 s
     if (!m_notice.title.empty()) return true;       // it slides in, counts down and fades
     if (m_messageFor > 0.f) return true;
-    if (m_musicOpen && (spotifyOn() ? m_sp.playing : m_settings.music && !m_audio.paused()))
+    if (m_musicOpen && (switubeOn() ? m_sp.playing : m_settings.music && !m_audio.paused()))
         return true; // the spectrum and the spinning record follow the music
 #ifdef SWITCHU_MENU
     if (m_newsIn < 1.f || m_newsDragging) return true;
@@ -1487,11 +1495,15 @@ void CardsActivity::worker(int index) {
                 // icon: its title picture, or the plain icon when there won't be one (title
                 // pictures off, an app) -- a plain icon kept while the search was busy or
                 // offline stayed for good, and the title pictures never came (build 174).
+                // Homebrew icons are the final artwork for ordinary app cards
+                // and backgrounds, rather than temporary network fallbacks.
+                const bool homebrewIcon = job.game.homebrew && done.kind == ArtKind::Icon;
                 const bool forGood = job.what == kCard ? done.kind == ArtKind::Grid || done.kind == ArtKind::Box
+                                                             || (homebrewIcon && !job.game.fullCard)
                                                              || (done.kind == ArtKind::Banner && !m_boxArt.load())
                                        : job.what == kIcon ? !done.again && (done.kind == ArtKind::Title || !m_titleArt
                                                                              || job.game.homebrew)
-                                                           : done.kind == ArtKind::Banner;
+                                                           : done.kind == ArtKind::Banner || homebrewIcon;
                 if (!shown.empty() && forGood) {
                     writeShown(shown, done.rgba, w, h, done.kind);
                     if (job.what == kCard) {
@@ -1850,14 +1862,16 @@ void CardsActivity::select(int index) {
     m_detailIn = m_settings.motion ? 0.f : 1.f;
     m_sheen = m_settings.motion ? 0.f : 1.f;
     const std::uint64_t id = page[(size_t)index].id;
-    auto it = m_art.find(id);
-    m_art[id].lastAccess = ++m_artAccess;
-    m_art[id].selectedTick = armGetSystemTick();
+    // Insert before obtaining the entry: insertion can rehash the map and
+    // invalidate an iterator saved by find(), including the old end().
+    auto& art = m_art[id];
+    art.lastAccess = ++m_artAccess;
+    art.selectedTick = armGetSystemTick();
     char cacheLine[100];
     std::snprintf(cacheLine, sizeof(cacheLine), "[ART] title=%016llX cache=%s",
-                  static_cast<unsigned long long>(id), it != m_art.end() && it->second.bg ? "HIT" : "MISS");
+                  static_cast<unsigned long long>(id), art.bg ? "HIT" : "MISS");
     perfLine(cacheLine);
-    if (it != m_art.end() && it->second.bg && m_bgId != id) {
+    if (art.bg && m_bgId != id) {
         m_bgPrevId = m_bgId;
         m_bgId = id;
         m_bgFade = 0.f;
@@ -2478,6 +2492,7 @@ void CardsActivity::leave(int index, float seconds, std::function<void()> then) 
     m_optOpen = false;
     m_pickOpen = false;
     m_musicOpen = false;
+    m_switubeBrowseOpen = false;
     m_moving = false;
 #ifdef SWITCHU_MENU
     m_newsOpen = false;
@@ -2594,24 +2609,31 @@ void CardsActivity::launchGame(const Game& g) {
 void CardsActivity::resumeOpen(int index) {
     leave(index, 0.85f, [this]() {
         m_discord.beginShutdown();
-        m_launcher.resumeApplication();
+        if (!m_launcher.resumeApplication()) {
+            comeBack();
+            say("Could not resume the suspended application.");
+        }
     });
 }
 
 // Another game or app is open: it closes first (starting one ends the other), then `next` starts.
-void CardsActivity::askCloseFirst(std::uint64_t open, const std::string& title, std::uint64_t next) {
+void CardsActivity::askCloseFirst(std::uint64_t open, const std::string& title, std::uint64_t next, std::string appletPath) {
     std::string name = tr("the game that's open");
     for (const auto& page : m_pages)
         for (const Game& o : page)
             if (o.id == open) name = o.name;
-    openMenu(trf("Close {game}?", {name}), {
-        action(trf("Close it and start {game}", {title}), [this, next, name]() {
+    std::vector<MenuItem> choices = {
+        action(trf("Close it and start {game}", {title}), [this, next, name, appletPath]() {
+            m_pendingNroPath = appletPath;
             m_pendingLaunch = next;
             m_launcher.terminateApplication();
             say(trf("Closing {game}...", {name}));
         }, true),
-        action("Cancel", [] {}),
-    });
+    };
+    if (!appletPath.empty()) choices.push_back(action("Keep game open and use applet mode",
+        [this, appletPath] { openNro(appletPath, true); }));
+    choices.push_back(action("Cancel", [] {}));
+    openMenu(trf("Close {game}?", {name}), std::move(choices));
 }
 
 // The daemon closes homebrew on HOME only while this file is there (Settings >
@@ -2631,30 +2653,36 @@ void CardsActivity::syncHomebrewFlag() {
 }
 #endif
 
-void CardsActivity::openNro(const std::string& path) {
+void CardsActivity::openNro(const std::string& path, bool applet) {
     int index = -1;
     for (size_t i = 0; i < games().size(); ++i)
         if (games()[i].path == path) index = static_cast<int>(i);
     if (index >= 0) m_settings.lastGame = idText(games()[(size_t)index].id);
     m_settings.lastPage = m_page >= kPageCount ? m_page : -1;
 #ifdef SWITCHU_MENU
-    if (const std::uint64_t open = runningId()) {
+    if (const std::uint64_t open = applet ? 0 : runningId(); open) {
         if (open == nroId(path)) { // left open (Settings > Home > Keep homebrew open): back to it
             resumeOpen(index);
             return;
         }
         // Another is open: it closes first (starting this one would end it unasked).
         askCloseFirst(open, index >= 0 ? games()[(size_t)index].name : std::filesystem::path(path).stem().string(),
-                      nroId(path));
+                      nroId(path), path);
         return;
     }
-    const std::uint64_t host = hostTitleId();
-    m_settings.hbPath = path; // what's open in that game now (runningId)
-    m_settings.hbHost = idText(host);
-    leave(index, 0.85f, [this, path, host]() {
+    const std::uint64_t host = applet ? 0 : hostTitleId();
+    if (!applet) m_settings.hbPath = path; // what's open in that game now (runningId)
+    if (!applet) m_settings.hbHost = idText(host);
+    if (applet) {
+        if (FILE* log = std::fopen("sdmc:/config/SwitchU/homebrew-applet.log", "w")) {
+            std::fprintf(log, "Applet requested for %s\n", path.c_str());
+            std::fclose(log);
+        }
+    }
+    leave(index, 0.85f, [this, path, host, applet]() {
         m_discord.beginShutdown();
         // (The homebrew menu itself: the Loader puts the user's own back and starts that.)
-        if (!m_launcher.launchNro(path == "sdmc:/hbmenu.nro" ? std::string("hbmenu") : path, host, launchUid())) {
+        if (!m_launcher.launchNro(path == "sdmc:/hbmenu.nro" ? std::string("hbmenu") : path, host, launchUid(), applet ? AppletLauncher::NroMode::Applet : AppletLauncher::NroMode::Default)) {
             comeBack();
             const std::string why = AppletLauncher::loaderError();
             say(why.empty() ? std::string("That app didn't start.") : why);
@@ -3108,6 +3136,12 @@ void CardsActivity::pumpDaemon() {
                 m_settings.hbHost.clear();
                 const std::uint64_t next = m_pendingLaunch;
                 m_pendingLaunch = 0;
+                if (!m_pendingNroPath.empty()) {
+                    auto path = std::move(m_pendingNroPath);
+                    m_pendingNroPath.clear();
+                    openNro(path);
+                    return;
+                }
                 if (next)
                     for (const auto& page : m_pages)
                         for (const Game& g : page)
@@ -3165,6 +3199,10 @@ void CardsActivity::pumpDaemon() {
                 break;
             case M::SleepSequence: // stop drawing (a loop that keeps drawing never lets it sleep)
                 m_asleep = true;
+                // Sleeping stops onUpdate, so suspend polling here rather
+                // than relying on the next updateSwitube call.
+                m_switube.setWatching(false);
+                m_spWatch = false;
                 {
                     std::lock_guard<std::mutex> lk(m_mu);
                     m_workersAsleep = true;
@@ -3195,6 +3233,11 @@ void CardsActivity::pumpDaemon() {
                     // the music before the sleep; the resume below would play
                     // it over the lock). With the setting on, it keeps playing.
                     if (m_settings.lockMusic) m_audio.resume();
+                    else if (m_switubePausePendingForLock || m_switubePausedForLock) {
+                        m_switube.start();
+                        m_switube.setWatching(true);
+                        m_spWatch = true;
+                    }
                     break;
                 }
                 if (m_settings.lockScreen && !m_locked) {
@@ -3222,22 +3265,26 @@ void CardsActivity::pumpDaemon() {
 #endif
 
 // Everything open closes; true if something was.
-bool CardsActivity::closeEverything() {
+bool CardsActivity::closeEverything(bool preserveMusicConnection) {
     bool any = !m_menu.empty() || m_notifOpen || m_sheetOpen || m_moving || m_quickOpen || m_powerOpen || m_dotsOpen
-            || m_optOpen || m_pickOpen || m_musicOpen || m_spQrOpen || m_task != Task::None || m_trophyOpen || m_profileOpen;
+            || m_optOpen || m_pickOpen || m_musicOpen || m_switubeBrowseOpen || m_qrOpen || m_task != Task::None || m_trophyOpen || m_profileOpen;
     m_trophyOpen = m_profileOpen = false;
-    closeTask();
-    if (m_spQrOpen) {
-        m_spQrOpen = false;
+    m_qrOpen = false;
+    if (!preserveMusicConnection && (m_switubeBrowseOpen || m_musicOpen)) {
+        // Cancel browse/network work before returning focus to the game. Playback itself
+        // belongs to the resident media service and is deliberately left running.
 #ifdef SWITCHU_MENU
-        m_spotify.cancelLogin();
+        m_switube.setWatching(false);
+        m_spWatch = false;
 #endif
     }
+    closeTask();
     m_powerOpen = false;
     m_dotsOpen = false;
     m_optOpen = false;
     m_pickOpen = false;
     m_musicOpen = false;
+    m_switubeBrowseOpen = false;
     if (m_moving) finishMove(false);
     m_menu.clear();
     m_notifOpen = false;
@@ -3662,7 +3709,7 @@ void CardsActivity::lock(bool shuffle) {
         m_fLock.load(app().gpu(), app().renderer(), fonts + "Inter-600.ttf", 104);
         m_fLockDate.load(app().gpu(), app().renderer(), fonts + "Inter-500.ttf", 28);
     }
-    closeEverything(); // (Discord's panel and the rest were drawn over the lock)
+    closeEverything(true); // keep music IPC alive until a requested pause is sent
     if (shuffle && !m_locked) switchu::lockpicture::next(armGetSystemTick()); // (not for a preview)
     m_lockGameId = 0;
     m_lockGameName.clear();
@@ -3692,6 +3739,17 @@ void CardsActivity::lock(bool shuffle) {
     // What was playing comes back when the lock opens (beginUnlock).
     m_musicPausedForLock = !m_settings.lockMusic;
     if (m_musicPausedForLock) m_audio.pause();
+#ifdef SWITCHU_MENU
+    m_switubePausedForLock = false;
+    // The media service may already be playing a stream started from another
+    // HomeNX surface (or Tesla). Watch passively; this does not launch it.
+    m_switubePausePendingForLock = !m_settings.lockMusic;
+    if (m_switubePausePendingForLock) {
+        m_switube.start();
+        m_switube.setWatching(true);
+        m_spWatch = true;
+    }
+#endif
     m_lockPicture = switchu::lockpicture::get(); // (HomeNX's look may have chosen it)
     loadLockPicture();
 #ifdef SWITCHU_MENU
@@ -3709,6 +3767,9 @@ void CardsActivity::beginUnlock() {
         m_musicPausedForLock = false;
         m_audio.resume();
     }
+    if (m_switubePausedForLock) switubeDo(Switube::Cmd::Resume);
+    m_switubePausedForLock = false;
+    m_switubePausePendingForLock = false;
 }
 
 #ifdef SWITCHU_MENU
@@ -4312,16 +4373,16 @@ void CardsActivity::handleHome() {
         m_audio.play("hide_modal");
         return;
     }
+#ifdef SWITCHU_MENU
     if (const std::uint64_t open = runningId()) {
-        for (const auto& page : m_pages)
-            for (const Game& g : page)
-                if (g.id == open) {
-                    const Game copy = g;
-                    launchGame(copy);
-                    return;
-                }
+        // The application accessor belongs to the host even when a homebrew card
+        // has a different ID or the host is absent from this page.
+        const auto& page = games();
+        auto card = std::find_if(page.begin(), page.end(), [open](const Game& g) { return g.id == open; });
+        resumeOpen(card == page.end() ? -1 : static_cast<int>(card - page.begin()));
         return;
     }
+#endif
     goToPage(m_settings.pageOrder[0]);
     m_zone = Zone::Cards;
     select(0);
@@ -4330,6 +4391,7 @@ void CardsActivity::handleHome() {
 // ---------------------------------------------------------------- popups
 
 void CardsActivity::openMenu(std::string title, std::vector<MenuItem> items) {
+    m_switubeTrackBack = {};
     m_menuTitle = std::move(title);
     m_menu = std::move(items);
     m_menuSel = 0;
@@ -4350,17 +4412,8 @@ void CardsActivity::openOptions() {
     items.push_back(action(running ? "Resume" : g.action == "get" ? "Get" : game ? "Play" : "Open", [this]() { play(); }));
     items.back().glyph = g.action == "get" ? "download" : "play";
 #ifdef SWITCHU_MENU
-    if (g.homebrew && !g.path.empty() && !running && g.path != "sdmc:/hbmenu.nro") { // (the Album's loader, no game borrowed)
-        items.push_back(action("Open in applet mode", [this, path = g.path]() {
-            leave(-1, 0.75f, [this, path]() {
-                m_discord.beginShutdown();
-                if (!m_launcher.launchNroApplet(path)) {
-                    comeBack();
-                    const std::string why = AppletLauncher::loaderError();
-                    say(why.empty() ? std::string("That app didn't start.") : why);
-                }
-            });
-        }));
+    if (g.homebrew && !g.path.empty()) {
+        items.push_back(action("Open in applet mode", [this, path = g.path] { openNro(path, true); }));
         items.back().glyph = "play";
     }
     if (running) {
@@ -6380,15 +6433,15 @@ void CardsActivity::openQuick() {
 
 void CardsActivity::quickActivate(int row, int col) {
     takeFacts(true); // (the switches flip what the console has, not what was shown)
-    if (row == kQPlayer && spotifyOn()) { // previous, play / pause, next, repeat, shuffle; the list: the Music screen
-        static constexpr Spotify::Cmd kCmds[5] = {Spotify::Cmd::Previous, Spotify::Cmd::PlayPause, Spotify::Cmd::Next,
-                                                  Spotify::Cmd::Repeat, Spotify::Cmd::Shuffle};
+    if (row == kQPlayer && switubeOn()) { // previous, play / pause, next, repeat, shuffle; the list: the Music screen
+        static constexpr Switube::Cmd kCmds[5] = {Switube::Cmd::Previous, Switube::Cmd::PlayPause, Switube::Cmd::Next,
+                                                  Switube::Cmd::Repeat, Switube::Cmd::Shuffle};
         if (col >= 5) {
             m_quickOpen = false;
-            openMusic();
+            openSwitubeBrowse(false, true);
             return;
         }
-        spotifyDo(kCmds[std::max(0, col)]);
+        switubeDo(kCmds[std::max(0, col)]);
         m_audio.play("activation");
         return;
     }
@@ -6445,6 +6498,13 @@ void CardsActivity::quickActivate(int row, int col) {
 void CardsActivity::quickChange(int row, int delta) {
     takeFacts(true);
     if (row == kQMusic) {
+        if (switubeOn()) {
+            const int volume = std::clamp(std::max(0, m_sp.volume) + delta * 10, 0, 100);
+            m_sp.volume = volume;
+            switubeDo(Switube::Cmd::Volume, volume);
+            m_audio.play("navigation");
+            return;
+        }
         m_settings.musicVolume = std::clamp(m_settings.musicVolume + delta * 10, 0, 100);
         m_audio.setMusic(homeMusic(), m_settings.musicVolume);
     } else if (row == kQSounds) {
@@ -6550,7 +6610,7 @@ bool CardsActivity::quickTouch() {
         m_quickRow = kQMusic + i;
         const float barX = row.x + 52.f, barW = row.width - 72.f;
         const int want = static_cast<int>(std::lround(clamp01((x - barX) / barW) * 10.f)) * 10;
-        const int now = i == 0 ? m_settings.musicVolume : i == 1 ? m_settings.soundVolume
+        const int now = i == 0 ? (switubeOn() ? std::max(0, m_sp.volume) : m_settings.musicVolume) : i == 1 ? m_settings.soundVolume
                                                                  : static_cast<int>(std::lround(m_quick.brightness * 100.f));
         if (want != now) quickChange(kQMusic + i, (want - now) / 10);
         return true;
@@ -6576,7 +6636,7 @@ void CardsActivity::openMusic() {
     m_musicIn = m_settings.motion ? 0.f : 1.f;
     m_musicZone = 0;
     m_musicCol = 2; // play / pause
-    m_musicRow = std::max(0L, m_audio.playing());
+    m_musicRow = switubeOn() ? std::max(0, m_sp.queueIndex) : std::max(0L, m_audio.playing());
     m_audio.play("show_modal");
 }
 
@@ -6584,6 +6644,8 @@ namespace {
 const nxui::Rect kMusicCard{110.f, 46.f, 1060.f, 628.f};
 constexpr float kMusicInfoX = 470.f, kMusicInfoW = 340.f, kMusicListX = 852.f, kMusicListW = 290.f;
 constexpr float kMusicRowH = 46.f, kMusicListTop = 132.f, kMusicListBottom = 452.f;
+constexpr float kQueueHeading = 134.f, kQueueTop = 184.f;
+constexpr float kQueueRowH = 52.f;
 nxui::Vec2 musicButton(int col, float dy) { // shuffle, previous, play / pause, next, repeat
     return {kMusicInfoX + 34.f + 68.f * static_cast<float>(col), 330.f + dy};
 }
@@ -6591,10 +6653,10 @@ nxui::Rect musicVolume(float dy) { return {kMusicInfoX + 44.f, 402.f + dy, kMusi
 } // namespace
 
 void CardsActivity::musicControl(int col) {
-    if (spotifyOn()) {
-        static constexpr Spotify::Cmd kCmds[5] = {Spotify::Cmd::Shuffle, Spotify::Cmd::Previous, Spotify::Cmd::PlayPause,
-                                                  Spotify::Cmd::Next, Spotify::Cmd::Repeat};
-        spotifyDo(kCmds[std::clamp(col, 0, 4)]);
+    if (switubeOn()) {
+        static constexpr Switube::Cmd kCmds[5] = {Switube::Cmd::Shuffle, Switube::Cmd::Previous, Switube::Cmd::PlayPause,
+                                                  Switube::Cmd::Next, Switube::Cmd::Repeat};
+        switubeDo(kCmds[std::clamp(col, 0, 4)]);
         m_audio.play("activation");
         return;
     }
@@ -6635,7 +6697,20 @@ void CardsActivity::updateMusic() {
         m_audio.play("hide_modal");
         return;
     }
-    const int songs = spotifyOn() ? 0 : static_cast<int>(m_audio.titles().size());
+    if (switubeOn() && in.isDown(B::X)) { openSwitubeBrowse(); return; }
+    if (switubeOn() && in.isDown(B::Y) && !m_sp.queue.empty()) {
+        switubeDo(Switube::Cmd::RemoveQueued, std::clamp(m_musicRow, 0, static_cast<int>(m_sp.queue.size()) - 1));
+        m_audio.play("activation");
+        return;
+    }
+    if (switubeOn() && in.isDown(B::R)) {
+        switubeDo(Switube::Cmd::AutoAdvance);
+        m_audio.play("toggle_on");
+        return;
+    }
+    const bool online = switubeOn();
+    const int songs = static_cast<int>(online ? m_sp.queue.size() : m_audio.titles().size());
+    m_musicRow = std::clamp(m_musicRow, 0, std::max(0, songs - 1));
     const int zone = m_musicZone;
     if (zone == 0) {
         if (left && m_musicCol > 0) --m_musicCol;
@@ -6645,21 +6720,25 @@ void CardsActivity::updateMusic() {
         if (in.isDown(B::A)) musicControl(m_musicCol);
     } else if (zone == 1) {
         if (up) m_musicZone = 0;
-        if ((left || right) && spotifyOn()) {
-            spotifyDo(Spotify::Cmd::Volume, std::clamp(std::max(0, m_sp.volume) + (right ? 5 : -5), 0, 100));
+        if ((left || right) && switubeOn()) {
+            switubeDo(Switube::Cmd::Volume, std::clamp(std::max(0, m_sp.volume) + (right ? 5 : -5), 0, 100));
         } else if (left || right) {
             m_settings.musicVolume = std::clamp(m_settings.musicVolume + (right ? 5 : -5), 0, 100);
             m_audio.setMusic(homeMusic(), m_settings.musicVolume);
             m_settings.save();
         }
     } else {
+        if (up || down) m_musicListManualScroll = false;
         if (up && m_musicRow > 0) --m_musicRow;
         else if (down && m_musicRow < songs - 1) ++m_musicRow;
         else if (left) m_musicZone = 0;
         if (in.isDown(B::A) && m_musicRow < songs) {
-            m_settings.music = true;
-            m_audio.playTrack(static_cast<size_t>(m_musicRow));
-            m_settings.save();
+            if (online) switubeDo(Switube::Cmd::PlayQueued, m_musicRow);
+            else {
+                m_settings.music = true;
+                m_audio.playTrack(static_cast<size_t>(m_musicRow));
+                m_settings.save();
+            }
             m_audio.play("activation");
         }
     }
@@ -6669,13 +6748,42 @@ void CardsActivity::updateMusic() {
 bool CardsActivity::musicTouch() {
     auto& in = app().input();
     const float x = in.touchX(), y = in.touchY();
+    const bool online = switubeOn();
+    const float listTop = online ? kQueueTop : kMusicListTop;
+    const float rowHeight = online ? kQueueRowH : kMusicRowH;
+    const int songs = static_cast<int>(online ? m_sp.queue.size() : m_audio.titles().size());
+    const nxui::Rect seekBar{kMusicInfoX, 252.f, kMusicInfoW, 18.f};
+    if (in.touchDown()) {
+        m_musicTouchStartY = y;
+        m_musicTouchLastY = y;
+        m_musicListDrag = false;
+        if (online && m_sp.canSeek && m_sp.durationMs > 0 && seekBar.contains(x, y)) {
+            m_musicSeekDrag = true;
+            m_musicSeekTargetMs = m_sp.progressMs;
+        }
+    }
+    if (m_musicSeekDrag && in.isTouching()) {
+        const float fraction = clamp01((x - seekBar.x) / seekBar.width);
+        m_musicSeekTargetMs = static_cast<int>(fraction * m_sp.durationMs);
+        return true;
+    }
+    if (online && in.isTouching() && x >= kMusicListX && x <= kMusicListX + kMusicListW && y >= listTop && y <= kMusicListBottom) {
+        if (!in.touchDown()) {
+            m_musicListDrag |= std::abs(y - m_musicTouchStartY) > 8.f;
+            if (m_musicListDrag) m_musicListManualScroll = true;
+            const float maxScroll = std::max(0.f, songs * rowHeight - (kMusicListBottom - listTop));
+            m_musicListScroll = std::clamp(m_musicListScroll - in.touchDeltaY(), 0.f, maxScroll);
+        }
+        m_musicTouchLastY = y;
+        if (!in.touchUp()) return true;
+    }
     const nxui::Rect vol = musicVolume(0.f);
     // The volume follows a finger along it.
     if (in.isTouching() && (m_musicVolDrag || (x >= vol.x - 10.f && x <= vol.x + vol.width + 10.f && std::abs(y - vol.y - 4.f) < 22.f))) {
         m_musicVolDrag = true;
         m_musicZone = 1;
         const int v = static_cast<int>(std::lround(clamp01((x - vol.x) / vol.width) * 100.f));
-        if (spotifyOn()) {
+        if (switubeOn()) {
             m_sp.volume = v; // sent when the finger lifts
         } else if (v != m_settings.musicVolume) {
             m_settings.musicVolume = v;
@@ -6684,9 +6792,15 @@ bool CardsActivity::musicTouch() {
         return true;
     }
     if (!in.touchUp()) return in.isTouching();
+    if (m_musicSeekDrag) {
+        m_musicSeekDrag = false;
+        if (m_musicSeekTargetMs >= 0) switubeDo(Switube::Cmd::Seek, m_musicSeekTargetMs);
+        m_musicSeekTargetMs = -1;
+        return true;
+    }
     if (m_musicVolDrag) {
         m_musicVolDrag = false;
-        if (spotifyOn()) spotifyDo(Spotify::Cmd::Volume, std::max(0, m_sp.volume));
+        if (switubeOn()) switubeDo(Switube::Cmd::Volume, std::max(0, m_sp.volume));
         else m_settings.save();
         return true;
     }
@@ -6699,18 +6813,32 @@ bool CardsActivity::musicTouch() {
             return true;
         }
     }
-    const int songs = spotifyOn() ? 0 : static_cast<int>(m_audio.titles().size());
-    if (x >= kMusicListX && x <= kMusicListX + kMusicListW && y >= kMusicListTop && y <= kMusicListBottom) {
-        const int row = static_cast<int>((y - kMusicListTop + m_musicListScroll) / kMusicRowH);
-        if (row >= 0 && row < songs) {
-            m_musicZone = 2;
-            m_musicRow = row;
-            m_settings.music = true;
-            m_audio.playTrack(static_cast<size_t>(row));
-            m_settings.save();
-            m_audio.play("activation");
+    if (x >= kMusicListX && x <= kMusicListX + kMusicListW) {
+        if (online && y >= kQueueHeading - 16.f && y < listTop) {
+            const bool playlists = x >= kMusicListX + 120.f && x < kMusicListX + 220.f;
+            openSwitubeBrowse(!playlists, playlists);
+            return true;
         }
-        return true;
+        if (y >= listTop && y <= kMusicListBottom) {
+            if (m_musicListDrag || std::abs(y - m_musicTouchStartY) > 10.f) {
+                m_musicListDrag = false;
+                return true;
+            }
+            const int row = static_cast<int>((y - listTop + m_musicListScroll) / rowHeight);
+            if (row >= 0 && row < songs) {
+                m_musicZone = 2;
+                m_musicRow = row;
+                if (online && x >= kMusicListX + kMusicListW - 42.f) switubeDo(Switube::Cmd::RemoveQueued, row);
+                else if (online) switubeDo(Switube::Cmd::PlayQueued, row);
+                else {
+                    m_settings.music = true;
+                    m_audio.playTrack(static_cast<size_t>(row));
+                    m_settings.save();
+                }
+                m_audio.play("activation");
+            }
+            return true;
+        }
     }
     if (!kMusicCard.contains(x, y)) {
         m_musicOpen = false;
@@ -6750,75 +6878,141 @@ void CardsActivity::drawReturn(nxui::Renderer& r) {
     drawCover(r, m_returnTex.get(), at, kCardRadius * e, kWhite.withAlpha(1.f - easeIn(t)));
 }
 
-bool CardsActivity::spotifyOn() const {
-    return false; // Spotify was taken out (2026-10-31): HOME music only
-}
-
-bool CardsActivity::spotifySignedIn() const {
+bool CardsActivity::switubeOn() const {
 #ifdef SWITCHU_MENU
-    return m_spotify.signedIn();
+    return m_settings.switube;
 #else
     return false;
 #endif
 }
 
-void CardsActivity::spotifyDo(Spotify::Cmd c, int value) {
+void CardsActivity::switubeDo(Switube::Cmd c, int value) {
 #ifdef SWITCHU_MENU
-    if (!m_spotify.signedIn()) { // the sign-in, straight away
-        signInSpotify();
-        return;
-    }
-    m_spotify.command(c, value);
-    m_sp = m_spotify.now(); // its guess, at once
+    m_switube.command(c, value);
 #else
-    (void)c;
-    (void)value;
+    (void)c; (void)value;
 #endif
 }
 
-float CardsActivity::spotifyPos() const {
+float CardsActivity::switubePos() const {
     float s = static_cast<float>(m_sp.progressMs) / 1000.f;
-    if (m_sp.playing && m_sp.at) s += static_cast<float>(armTicksToNs(armGetSystemTick() - m_sp.at)) / 1e9f;
+    if (!m_sp.online && m_sp.playing && m_sp.at) s += static_cast<float>(armTicksToNs(armGetSystemTick() - m_sp.at)) / 1e9f;
     return m_sp.durationMs > 0 ? std::min(s, static_cast<float>(m_sp.durationMs) / 1000.f) : s;
 }
 
-void CardsActivity::updateSpotify() {
+void CardsActivity::updateSwitube() {
 #ifdef SWITCHU_MENU
-    const bool watch = spotifyOn() && (m_musicOpen || m_quickOpen) && !m_leaving && !m_asleep;
+    if (m_switubeBrowseOpen && m_menu.empty() && !(m_textEntry && m_textEntry->isActive())) {
+        m_switubeBrowseOpen = false;
+        m_switubeTrackBack = {};
+    }
+    const bool lockPlaybackWatch = m_switubePausePendingForLock || m_switubePausedForLock;
+    const bool watch = (switubeOn() || m_settings.music || lockPlaybackWatch) && !m_leaving && !m_asleep;
     if (watch != m_spWatch) {
         m_spWatch = watch;
-        if (watch) m_spotify.start();
-        m_spotify.setWatching(watch);
+        if (watch) m_switube.start();
+        m_switube.setWatching(watch);
     }
-    if (!m_spWatch) return;
+    if (!m_spWatch) {
+        updateSwitubeCovers();
+        return;
+    }
     const int dragged = m_sp.volume;
-    m_sp = m_spotify.now();
+    const bool wasPlaying = m_sp.playing;
+    if (m_switube.copyIfChanged(m_sp)) {
+        // A remote stream temporarily dropping out during an app handoff must
+        // not restart the local HOME playlist underneath it. Pause local audio
+        // when the media service takes ownership; users can resume HOME music
+        // explicitly from its player controls.
+        if (!m_settings.switube && m_sp.playing && !wasPlaying)
+            m_audio.setMusic(false, m_settings.musicVolume);
+        app().requestRedraw();
+    }
+    if (m_locked && m_switubePausePendingForLock && !m_settings.lockMusic &&
+        m_sp.connected && m_sp.playing) {
+        switubeDo(Switube::Cmd::Pause);
+        m_switubePausePendingForLock = false;
+        m_switubePausedForLock = true;
+    }
     if (m_musicVolDrag) m_sp.volume = dragged;
-    std::vector<std::uint8_t> px;
-    int w = 0, h = 0;
-    if (m_spotify.takeCover(px, w, h) && !px.empty()) m_spCover.loadFromPixels(app().gpu(), app().renderer(), px.data(), w, h);
-    const std::string error = m_spotify.takeError();
+    updateSwitubeCovers();
+    const std::string error = m_switube.takeError();
     if (!error.empty()) say(error);
+    Switube::Page page;
+    if (m_switube.takePage(page) && m_switubeBrowseOpen && !m_menu.empty()) showSwitubePage(page);
 #endif
 }
 
-void CardsActivity::signInSpotify() {
 #ifdef SWITCHU_MENU
-    m_spotify.start();
-    std::string error;
-    const std::string link = m_spotify.beginLogin(readConsoleSettings().ip, error);
-    if (link.empty()) {
-        say(error);
-        return;
+void CardsActivity::updateSwitubeCovers() {
+#ifdef HOMENX_NATIVE_YOUTUBE
+    const bool browseVisible = m_switubeBrowseOpen && !m_menu.empty();
+    const bool visible = (browseVisible || m_musicOpen) && !m_leaving && !m_asleep;
+    if (!visible) m_switubeCoverCancel = true;
+
+    if (m_switubeCoverJob.valid()) {
+        if (m_switubeCoverJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        auto bytes = m_switubeCoverJob.get();
+        if (!m_switubeCoverCancel && visible) {
+            if (m_switubeCovers.size() >= 64) {
+                app().gpu().waitIdle();
+                m_switubeCovers.clear();
+            }
+            auto& cover = m_switubeCovers[m_switubeCoverUrl];
+            if (!bytes.empty()) {
+                auto loaded = std::make_unique<nxui::Texture>();
+                if (loaded->loadFromMemory(app().gpu(), app().renderer(), bytes.data(), bytes.size(), 96))
+                    cover = std::move(loaded);
+            }
+            app().requestRedraw();
+        }
     }
-    const qrcodegen::QrCode qr = qrcodegen::QrCode::encodeText(link.c_str(), qrcodegen::QrCode::Ecc::MEDIUM);
-    m_spQrText = link;
-    m_spQrSize = qr.getSize();
-    m_spQr.assign(static_cast<size_t>(m_spQrSize * m_spQrSize), 0);
-    for (int y = 0; y < m_spQrSize; ++y)
-        for (int x = 0; x < m_spQrSize; ++x) m_spQr[static_cast<size_t>(y * m_spQrSize + x)] = qr.getModule(x, y) ? 1 : 0;
-    m_spQrOpen = true;
-    m_audio.play("show_modal");
+    if (!visible) return;
+
+    auto request = [&](const std::string& url) {
+        if (url.empty() || m_switubeCovers.contains(url)) return false;
+        m_switubeCoverUrl = url;
+        m_switubeCoverCancel = false;
+        try {
+            m_switubeCoverJob = std::async(std::launch::async, [this, url] {
+                offScreenCore();
+                try {
+                    return NativeYoutube::fetchCover(url, m_switubeCoverCancel);
+                } catch (const std::exception&) {
+                    return std::vector<std::uint8_t>{};
+                }
+            });
+        } catch (const std::system_error&) {
+            m_switubeCovers.try_emplace(url);
+        }
+        return true;
+    };
+    if (m_musicOpen && request(m_sp.cover)) return;
+    if (!browseVisible) return;
+    const auto top = popupTop(m_menu.size(), m_menuSel, kMusicPopupRows);
+    const auto end = std::min(top + kMusicPopupRows, m_menu.size());
+    for (auto i = top; i < end; ++i)
+        if (request(m_menu[i].coverUrl)) return;
+#endif
+}
+#endif
+
+void CardsActivity::openSwitubeBrowse(bool online, bool playlists) {
+#ifdef SWITCHU_MENU
+    m_musicOpen = false;
+    m_quickOpen = false;
+    m_switubeBrowseOpen = true;
+    m_switube.start();
+    m_switube.setWatching(true);
+    m_spWatch = true;
+    Switube::Page page;
+    page.loading = true;
+    page.title = online ? "YouTube Music" : "Downloads";
+    page.online = online;
+    showSwitubePage(page);
+    m_switube.browse(playlists ? Switube::Browse::Playlists : online ? Switube::Browse::OnlineHome : Switube::Browse::Home);
+#else
+    (void)online;
 #endif
 }
 
@@ -6828,74 +7022,50 @@ void CardsActivity::openCompanionQr() {
 #ifdef SWITCHU_MENU
     const std::string link = "https://homenx.pages.dev/app/#k=" + setCompanion(true);
     const qrcodegen::QrCode qr = qrcodegen::QrCode::encodeText(link.c_str(), qrcodegen::QrCode::Ecc::MEDIUM);
-    m_spQrText = "homenx.pages.dev/app";
-    m_spQrSize = qr.getSize();
-    m_spQr.assign(static_cast<size_t>(m_spQrSize * m_spQrSize), 0);
-    for (int y = 0; y < m_spQrSize; ++y)
-        for (int x = 0; x < m_spQrSize; ++x) m_spQr[static_cast<size_t>(y * m_spQrSize + x)] = qr.getModule(x, y) ? 1 : 0;
-    m_qrCompanion = true;
+    m_qrText = "homenx.pages.dev/app";
+    m_qrSize = qr.getSize();
+    m_qr.assign(static_cast<size_t>(m_qrSize * m_qrSize), 0);
+    for (int y = 0; y < m_qrSize; ++y)
+        for (int x = 0; x < m_qrSize; ++x) m_qr[static_cast<size_t>(y * m_qrSize + x)] = qr.getModule(x, y) ? 1 : 0;
     m_sheetOpen = false;
-    m_spQrOpen = true;
+    m_qrOpen = true;
     m_audio.play("show_modal");
 #endif
 }
 
-void CardsActivity::closeSpotifyQr() {
-    if (!m_spQrOpen) return;
-    m_spQrOpen = false;
-#ifdef SWITCHU_MENU
-    if (!m_qrCompanion) m_spotify.cancelLogin();
-    m_qrCompanion = false;
-#endif
+void CardsActivity::closeCompanionQr() {
+    if (!m_qrOpen) return;
+    m_qrOpen = false;
     m_audio.play("hide_modal");
 }
 
-void CardsActivity::updateSpotifyQr() {
-#ifdef SWITCHU_MENU
-    if (m_qrCompanion) { // the companion app's code: any of A, B, + closes it
-        auto& in = app().input();
-        using B = nxui::Button;
-        if (in.isDown(B::B) || in.isDown(B::A) || in.isDown(B::Plus)) closeSpotifyQr();
-        return;
-    }
-    const Spotify::Login state = m_spotify.login();
-    if (state == Spotify::Login::Done) {
-        m_spQrOpen = false;
-        m_settings.spotify = true; // signed in: the music player shows it
-        m_audio.setMusic(homeMusic(), m_settings.musicVolume);
-        m_settings.save();
-        m_audio.play("activation");
-        say("Signed in: Spotify is in the music player now");
-        return;
-    }
+void CardsActivity::updateCompanionQr() { // any of A, B, + closes it
     auto& in = app().input();
     using B = nxui::Button;
-    if (in.isDown(B::B) || in.isDown(B::Plus) || (state == Spotify::Login::Failed && in.isDown(B::A))) closeSpotifyQr();
-#endif
+    if (in.isDown(B::B) || in.isDown(B::A) || in.isDown(B::Plus)) closeCompanionQr();
 }
 
-void CardsActivity::drawSpotifyQr(nxui::Renderer& r) {
-#ifdef SWITCHU_MENU
-    if (!m_spQrOpen) return;
+void CardsActivity::drawCompanionQr(nxui::Renderer& r) {
+    if (!m_qrOpen) return;
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.55f));
     const nxui::Rect card{330.f, 110.f, 620.f, 490.f};
     frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f));
     r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f), 34.f, 1.5f);
-    icon(r, m_qrCompanion ? "friends" : "music", card.x + 46.f, card.y + 46.f, 28.f, kWhite);
-    textMid(r, m_fTitle, m_qrCompanion ? "Companion app" : "Sign in to Spotify", card.x + 72.f, card.y + 46.f, kWhite);
+    icon(r, "friends", card.x + 46.f, card.y + 46.f, 28.f, kWhite);
+    textMid(r, m_fTitle, "Companion app", card.x + 72.f, card.y + 46.f, kWhite);
     const std::string hint = "B Close";
     textMid(r, m_fBody, hint, card.x + card.width - 36.f - measured(m_fBody, hint).x, card.y + 46.f, kMuted.withAlpha(0.8f));
     // The code: dark squares on white, each row's runs as one rect.
     const nxui::Rect qa{640.f - 140.f, card.y + 96.f, 280.f, 280.f};
     r.drawRoundedRect(qa, kWhite, 16.f);
-    if (m_spQrSize > 0) {
-        const float cell = std::floor(qa.width / (static_cast<float>(m_spQrSize) + 6.f));
-        const float ox = qa.x + std::floor((qa.width - cell * m_spQrSize) * 0.5f);
-        const float oy = qa.y + std::floor((qa.height - cell * m_spQrSize) * 0.5f);
-        for (int y = 0; y < m_spQrSize; ++y) {
+    if (m_qrSize > 0) {
+        const float cell = std::floor(qa.width / (static_cast<float>(m_qrSize) + 6.f));
+        const float ox = qa.x + std::floor((qa.width - cell * m_qrSize) * 0.5f);
+        const float oy = qa.y + std::floor((qa.height - cell * m_qrSize) * 0.5f);
+        for (int y = 0; y < m_qrSize; ++y) {
             int run = -1;
-            for (int x = 0; x <= m_spQrSize; ++x) {
-                const bool on = x < m_spQrSize && m_spQr[static_cast<size_t>(y * m_spQrSize + x)];
+            for (int x = 0; x <= m_qrSize; ++x) {
+                const bool on = x < m_qrSize && m_qr[static_cast<size_t>(y * m_qrSize + x)];
                 if (on && run < 0) run = x;
                 if (!on && run >= 0) {
                     r.drawRect({ox + run * cell, oy + y * cell, (x - run) * cell, cell}, nxui::Color(0.f, 0.f, 0.f, 1.f));
@@ -6904,26 +7074,159 @@ void CardsActivity::drawSpotifyQr(nxui::Renderer& r) {
             }
         }
     }
-    const Spotify::Login state = m_spotify.login();
-    std::string line = "Scan it with your phone, on the same Wi-Fi as this Switch";
-    nxui::Color tone = kMuted;
-    if (state == Spotify::Login::Exchanging) {
-        line = "Signing in...";
-        tone = kWhite;
-    } else if (state == Spotify::Login::Failed) {
-        line = m_spotify.loginError();
-        tone = kRed;
+    const std::string line = fit(m_fBody, "Scan it with your iPhone's camera, then Share > Add to Home Screen", card.width - 60.f);
+    textMid(r, m_fBody, line, 640.f - measured(m_fBody, line).x * 0.5f, qa.y + qa.height + 34.f, kMuted);
+    textMid(r, m_fBody, m_qrText, 640.f - measured(m_fBody, m_qrText).x * 0.425f, qa.y + qa.height + 70.f, kMuted.withAlpha(0.7f), 0.85f);
+}
+
+void CardsActivity::showSwitubePage(const Switube::Page& page) {
+#ifdef SWITCHU_MENU
+    std::vector<MenuItem> items;
+    auto browse = [this](Switube::Browse cmd, std::uint64_t gen = 0, unsigned index = 0, std::string query = {}) {
+        m_switube.browse(cmd, gen, index, std::move(query));
+        Switube::Page loading;
+        loading.loading = true;
+        loading.online = cmd == Switube::Browse::OnlineHome || cmd == Switube::Browse::OnlineSearch ||
+                         cmd == Switube::Browse::OnlinePlay || cmd == Switube::Browse::OnlineDownload ||
+                         cmd == Switube::Browse::OnlineQueue;
+        loading.title = loading.online ? "YouTube Music" : "Downloads";
+        showSwitubePage(loading);
+    };
+    auto add = [&](std::string label, std::function<void()> run) {
+        auto item = action(std::move(label), std::move(run));
+        item.stay = true;
+        items.push_back(std::move(item));
+    };
+    m_switubeTrackBack = {};
+    if (page.online || page.background) {
+        add("Search YouTube Music", [this, browse] {
+            askText("Search YouTube Music", "Song or artist", m_switubeQuery, 127,
+                [this, browse](const std::string& query) {
+                    if (query.find_first_not_of(" \t") == std::string::npos) return;
+                    m_switubeQuery = query;
+                    browse(Switube::Browse::OnlineSearch, 0, 0, query);
+                });
+        });
     }
-    if (m_qrCompanion) {
-        line = "Scan it with your iPhone's camera, then Share > Add to Home Screen";
-        tone = kMuted;
+    add("Now playing", [this] {
+        m_menu.clear();
+        m_switubeBrowseOpen = false;
+        m_musicOpen = true;
+        m_musicIn = 0.f;
+    });
+    add("Playlists", [browse] { browse(Switube::Browse::Playlists); });
+    if (page.background && page.title == "Playlists")
+        add("Save current queue as playlist", [this, browse] {
+            askText("Save playlist", "Playlist name", "", 60, [browse](const std::string& name) {
+                if (!name.empty()) browse(Switube::Browse::SavePlaylist, 0, 0, name);
+            });
+        });
+    if (!page.online) add("YouTube Music", [browse] { browse(Switube::Browse::OnlineHome); });
+    if (page.online || page.background) add("Downloads", [browse] { browse(Switube::Browse::Home); });
+    int firstResult = static_cast<int>(items.size());
+    if (page.loading) {
+        add("Loading...", [] {});
+    } else {
+        if (!page.message.empty()) add(page.message, [] {});
+        auto browseText = [](const auto& field) {
+            return std::string(std::begin(field), std::find(std::begin(field), std::end(field), '\0'));
+        };
+        firstResult = static_cast<int>(items.size());
+        if (page.online && !page.onlineTracks.empty()) {
+            auto results = std::make_shared<const Switube::Page>(page);
+            for (std::size_t index = 0; index < page.onlineTracks.size(); ++index) {
+                const auto& track = page.onlineTracks[index];
+                add(track.title, [this, browse, gen = results->generation, index] {
+                    m_switubeResultGeneration = gen;
+                    m_switubeResultIndex = index;
+                    browse(Switube::Browse::OnlinePlay, gen, index);
+                });
+                items.back().value = [] { return std::string("•••"); };
+                items.back().songOptions = [this, browse, results, index] {
+                    const auto& track = results->onlineTracks[index];
+                    m_switubeResultGeneration = results->generation;
+                    m_switubeResultIndex = index;
+                    const int previousSelection = m_menuSel;
+                    auto back = [this, results, previousSelection] {
+                        showSwitubePage(*results);
+                        m_menuSel = std::clamp(previousSelection, 0, static_cast<int>(m_menu.size()) - 1);
+                    };
+                    auto info = action(track.title, {});
+                    info.kind = MenuItem::Info;
+                    info.detail = track.artist;
+                    info.coverUrl = track.cover;
+                    info.mediaTrack = true;
+                    auto play = action("Play", [browse, gen = results->generation, index] {
+                        browse(Switube::Browse::OnlinePlay, gen, index);
+                    });
+                    auto download = action("Download", [browse, gen = results->generation, index] {
+                        browse(Switube::Browse::OnlineDownload, gen, index);
+                    });
+                    auto queue = action("Add to queue", [browse, gen = results->generation, index] {
+                        browse(Switube::Browse::OnlineQueue, gen, index);
+                    });
+                    auto backButton = action("Back to results", back);
+                    play.stay = queue.stay = download.stay = backButton.stay = true;
+                    openMenu("Track", {std::move(info), std::move(play), std::move(queue), std::move(download), std::move(backButton)});
+                    m_menuSel = 1;
+                    m_switubeTrackBack = std::move(back);
+                };
+                items.back().detail = track.artist;
+                items.back().coverUrl = track.cover;
+                items.back().mediaTrack = true;
+            }
+        }
+        for (const auto& entry : page.items) {
+            const std::string name = browseText(entry.name);
+            if (entry.kind == SwitubeBrowseItemKind_Section) {
+                auto item = action(name, {});
+                item.kind = MenuItem::Info;
+                item.detail = browseText(entry.subtitle);
+                items.push_back(std::move(item));
+                continue;
+            }
+            add(name, [this, browse, gen = page.generation, entry] {
+                if (entry.kind == SwitubeBrowseItemKind_Track) {
+                    m_switube.browse(Switube::Browse::Play, gen, entry.index);
+                    m_menu.clear();
+                    m_switubeBrowseOpen = false;
+                    m_musicOpen = true;
+                    m_musicIn = 0.f;
+                } else browse(Switube::Browse::Open, gen, entry.index);
+            });
+            items.back().detail = browseText(entry.subtitle);
+            items.back().mediaTrack = entry.kind == SwitubeBrowseItemKind_Track;
+        }
     }
-    line = fit(m_fBody, line, card.width - 60.f);
-    textMid(r, m_fBody, line, 640.f - measured(m_fBody, line).x * 0.5f, qa.y + qa.height + 34.f, tone);
-    textMid(r, m_fBody, m_spQrText, 640.f - measured(m_fBody, m_spQrText).x * 0.425f, qa.y + qa.height + 70.f,
-            kMuted.withAlpha(0.7f), 0.85f);
+    if (page.online) add("Play SD video", [this] {
+        constexpr const char* player = "sdmc:/switch/homenx-video/homenx-video.nro";
+        std::error_code ec;
+        if (!std::filesystem::exists(player, ec)) {
+            say("HomeNX Video is missing from this installation.");
+            return;
+        }
+        if (m_sp.playing) m_switube.command(Switube::Cmd::PlayPause);
+        m_menu.clear();
+        m_switubeBrowseOpen = false;
+        openNro(player);
+    });
+    // Refresh without replaying the popup sound or resetting selection on every
+    // asynchronous page update. The worker publishes complete snapshots only.
+    int selection = 0;
+    if (!page.onlineTracks.empty()) {
+        selection = firstResult;
+        if (page.generation == m_switubeResultGeneration && m_switubeResultIndex < page.onlineTracks.size())
+            selection += static_cast<int>(m_switubeResultIndex);
+    } else if (!page.items.empty()) {
+        selection = firstResult;
+    }
+    m_menuTitle = page.title.empty() ? "Downloads" : page.title;
+    m_menu = std::move(items);
+    m_menuSel = std::clamp(selection, 0, static_cast<int>(m_menu.size()) - 1);
+    m_menuIn = 1.f;
+    app().requestRedraw();
 #else
-    (void)r;
+    (void)page;
 #endif
 }
 
@@ -6931,7 +7234,7 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     if (!m_musicOpen) return;
     const float a = easeOut(m_musicIn);
     const float ring = 0.8f + 0.2f * std::sin(m_decoTime * 5.f);
-    const bool spot = spotifyOn(); // Spotify plays somewhere else: its song, and a made-up beat
+    const bool spot = switubeOn(); // Background audio uses its status for the visualizer.
     const bool playing = spot ? m_sp.playing : m_settings.music && !m_audio.paused();
     // The bars: what's heard now, up quickly and down slowly.
     float target[Audio::kBands];
@@ -6949,25 +7252,33 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     float bass = 0.f;
     for (int i = 0; i < 8; ++i) bass += m_viz[(size_t)i] / 8.f;
     m_musicBass += (bass - m_musicBass) * 0.25f;
-    if (playing) m_musicSpin += dt * 1.1f;
+    // The look: Material 3, Soft and Snow take their colours here too (as the other screens do).
+    const bool md = m3();
+    const nxui::Color ink = md ? m_m3.onSurface : kWhite, quiet = md ? m_m3.onSurfaceVar : kMuted;
+    const nxui::Color tile = md ? m_m3.surfaceHigh : nxui::Color(1.f, 1.f, 1.f, 0.08f);
+    const nxui::Color track = md ? m_m3.secondaryC : nxui::Color(1.f, 1.f, 1.f, 0.16f);
+    auto hue = [&](float al) { return md ? m_m3.primary.withAlpha(al) : accent(al); };
+
 
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.5f * a));
     const nxui::Rect card = scaled(kMusicCard, 0.95f + 0.05f * easeOutBack(m_musicIn));
-    frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
-    r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
-    r.drawGradientRect({card.x + 2.f, card.y + 2.f, card.width - 4.f, 90.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
-                       nxui::Color(1.f, 1.f, 1.f, 0.f));
+    frost(r, card, md ? 44.f : 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
+    if (!md) {
+        r.drawRoundedRectOutline(card, track.withAlpha(track.a * a), 34.f, 1.5f);
+        r.drawGradientRect({card.x + 2.f, card.y + 2.f, card.width - 4.f, 90.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
+                           nxui::Color(1.f, 1.f, 1.f, 0.f));
+    }
     const float dy = card.y - kMusicCard.y;
-    icon(r, "music", kMusicCard.x + 46.f, kMusicCard.y + 46.f + dy, 28.f, kWhite.withAlpha(a));
-    textMid(r, m_fTitle, "Music", kMusicCard.x + 72.f, kMusicCard.y + 46.f + dy, kWhite.withAlpha(a));
+    icon(r, "music", kMusicCard.x + 46.f, kMusicCard.y + 46.f + dy, 28.f, ink.withAlpha(a));
+    textMid(r, m_fTitle, "Music", kMusicCard.x + 72.f, kMusicCard.y + 46.f + dy, ink.withAlpha(a));
     const std::string hint = "A Choose    B Back";
     textMid(r, m_fBody, hint, kMusicCard.x + kMusicCard.width - 36.f - measured(m_fBody, hint).x, kMusicCard.y + 46.f + dy,
-            kMuted.withAlpha(0.8f * a));
+            quiet.withAlpha(0.8f * a));
 
     // The record: it turns while the music plays, its glow beats with the bass.
     const nxui::Vec2 c{kMusicCard.x + 190.f, 262.f + dy};
     const float R = 122.f;
-    r.drawCircle(c, R + 10.f + 26.f * m_musicBass, accent(0.10f * a + 0.22f * m_musicBass * a), 64);
+    r.drawCircle(c, R + 10.f + 26.f * m_musicBass, hue(0.10f * a + 0.22f * m_musicBass * a), 64);
     r.drawCircle(c, R + 4.f, nxui::Color(1.f, 1.f, 1.f, 0.10f * a), 64);
     r.drawCircle(c, R, nxui::Color(0.03f, 0.03f, 0.05f, 0.96f * a), 64);
     for (float g = R - 8.f; g > 56.f; g -= 9.f) // its grooves
@@ -6978,39 +7289,50 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
         const nxui::Vec2 p2{c.x + std::cos(th + 0.28f) * (R - 6.f), c.y + std::sin(th + 0.28f) * (R - 6.f)};
         r.drawTriangle(c, p1, p2, nxui::Color(1.f, 1.f, 1.f, 0.07f * a));
     }
-    r.drawCircle(c, 50.f, accent(a), 48); // its label
+    r.drawCircle(c, 50.f, hue(a), 48); // its label
     r.drawCircle(c, 50.f, nxui::Color(1.f, 1.f, 1.f, 0.12f * a), 48);
-    r.drawCircle(c, 42.f, accent(a), 48);
-    const nxui::Vec2 dot{c.x + std::cos(m_musicSpin * 1.0f) * 30.f, c.y + std::sin(m_musicSpin * 1.0f) * 30.f};
-    r.drawCircle(dot, 4.f, nxui::Color(1.f, 1.f, 1.f, 0.6f * a), 16);
-    icon(r, "music", c.x, c.y, 34.f, kWhite.withAlpha(a));
+    r.drawCircle(c, 42.f, hue(a), 48);
+    const nxui::Texture* recordCover = nullptr;
+#ifdef SWITCHU_MENU
+    if (spot && m_sp.active) {
+        if (const auto cover = m_switubeCovers.find(m_sp.cover); cover != m_switubeCovers.end())
+            recordCover = cover->second.get();
+    }
+#endif
+    if (recordCover) {
+        r.drawTextureDisc(recordCover, c, 43.f, m_musicSpin, kWhite.withAlpha(a));
+    } else {
+        const nxui::Vec2 dot{c.x + std::cos(m_musicSpin) * 30.f, c.y + std::sin(m_musicSpin) * 30.f};
+        r.drawCircle(dot, 4.f, nxui::Color(1.f, 1.f, 1.f, 0.6f * a), 16);
+        icon(r, "music", c.x, c.y, 34.f, md ? m_m3.onPrimary.withAlpha(a) : kWhite.withAlpha(a));
+    }
     r.drawCircle(c, 4.f, nxui::Color(0.03f, 0.03f, 0.05f, a), 16);
-    if (spot && m_spCover.valid() && !m_sp.coverUrl.empty()) // Spotify's cover, over the record
-        r.drawTextureRounded(&m_spCover, {c.x - R, c.y - R, R * 2.f, R * 2.f}, 22.f, nxui::Color(1.f, 1.f, 1.f, a));
 
     // The song.
     const long now = m_audio.playing();
     const auto& titles = m_audio.titles();
     std::string song = m_settings.music && !m_audio.trackName().empty() ? m_audio.trackName() : std::string("Not playing");
-    if (spot) song = !m_sp.track.empty() ? m_sp.track : spotifySignedIn() ? "Nothing on Spotify" : "A signs in to Spotify";
+    if (spot) song = !m_sp.track.empty() ? m_sp.track : m_sp.connected ? "Nothing playing" : "Connecting to HomeNX Media...";
     const float ts = fitScale(m_fTitle, song, kMusicInfoW, 0.7f);
-    r.drawText(fit(m_fTitle, song, kMusicInfoW, ts), {kMusicInfoX, 150.f + dy}, &m_fTitle, kWhite.withAlpha(a), ts);
+    r.drawText(fit(m_fTitle, song, kMusicInfoW, ts), {kMusicInfoX, 150.f + dy}, &m_fTitle, ink.withAlpha(a), ts);
     std::string sub = tr("HOME music");
     if (now >= 0 && !titles.empty())
         sub += "    " + trf("Song {n} of {total}", {std::to_string(now + 1), std::to_string(titles.size())});
     if (!m_settings.music) sub = "Music is off: play to start it";
-    if (spot) sub = m_sp.active ? m_sp.artist : std::string("Play something in Spotify first");
-    r.drawText(fit(m_fBody, sub, kMusicInfoW), {kMusicInfoX, 194.f + dy}, &m_fBody, kMuted.withAlpha(a));
+    if (spot) sub = m_sp.active ? m_sp.artist : std::string("Browse music (X)");
+    r.drawText(fit(m_fBody, sub, kMusicInfoW), {kMusicInfoX, 194.f + dy}, &m_fBody, quiet.withAlpha(a));
     const float length = spot ? m_sp.durationMs / 1000.f : m_audio.duration();
-    const float songAt = spot ? spotifyPos() : m_settings.music ? m_audio.position() : 0.f;
+    const float songAt = spot ? switubePos() : m_settings.music ? m_audio.position() : 0.f;
     const float done = length > 0.f && (spot || m_settings.music) ? clamp01(songAt / length) : 0.f;
     const nxui::Rect bar{kMusicInfoX, 252.f + dy, kMusicInfoW, 6.f};
-    r.drawRoundedRect(bar, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 3.f);
-    r.drawRoundedRect({bar.x, bar.y, bar.width * done, bar.height}, accent(a), 3.f);
-    r.drawCircle({bar.x + bar.width * done, bar.y + 3.f}, 7.f, kWhite.withAlpha(a), 20);
-    textMid(r, m_fBody, clockText(songAt), kMusicInfoX, 278.f + dy, kMuted.withAlpha(a), 0.85f);
+    r.drawRoundedRect(bar, track.withAlpha(track.a * a), 3.f);
+    const float shownDone = spot && m_musicSeekDrag && m_musicSeekTargetMs >= 0 && m_sp.durationMs > 0
+        ? clamp01(static_cast<float>(m_musicSeekTargetMs) / m_sp.durationMs) : done;
+    r.drawRoundedRect({bar.x, bar.y, bar.width * shownDone, bar.height}, hue(a), 3.f);
+    r.drawCircle({bar.x + bar.width * shownDone, bar.y + 3.f}, 7.f, ink.withAlpha(a), 20);
+    textMid(r, m_fBody, clockText(songAt), kMusicInfoX, 278.f + dy, quiet.withAlpha(a), 0.85f);
     const std::string total = length > 0.f ? clockText(length) : std::string("-:--");
-    textMid(r, m_fBody, total, kMusicInfoX + kMusicInfoW - measured(m_fBody, total).x * 0.85f, 278.f + dy, kMuted.withAlpha(a), 0.85f);
+    textMid(r, m_fBody, total, kMusicInfoX + kMusicInfoW - measured(m_fBody, total).x * 0.85f, 278.f + dy, quiet.withAlpha(a), 0.85f);
 
     // Its buttons.
     const char* glyphs[5] = {"shuffle", "prev", playing ? "pause" : "play", "next", "repeat"};
@@ -7019,53 +7341,76 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
         const bool on = spot ? (i == 0 && m_sp.shuffle) || (i == 4 && m_sp.repeat != 0)
                              : (i == 0 && m_settings.shuffle) || (i == 4 && m_settings.repeat);
         const float d = i == 2 ? 66.f : 48.f;
-        r.drawCircle(b, d * 0.5f, i == 2 ? kWhite.withAlpha(0.94f * a) : on ? accent(0.4f * a) : nxui::Color(1.f, 1.f, 1.f, 0.08f * a), 40);
-        if (m_musicZone == 0 && m_musicCol == i)
-            r.drawRoundedRectOutline({b.x - d * 0.5f - 5.f, b.y - d * 0.5f - 5.f, d + 10.f, d + 10.f}, accent(ring * a), d * 0.5f + 5.f, 2.5f);
-        icon(r, glyphs[i], b.x, b.y, i == 2 ? 30.f : 22.f, i == 2 ? nxui::Color(0.f, 0.f, 0.f, a) : kWhite.withAlpha(a));
+        r.drawCircle(b, d * 0.5f, i == 2 ? (md ? m_m3.primary.withAlpha(a) : kWhite.withAlpha(0.94f * a)) : on ? hue(0.4f * a) : tile.withAlpha(tile.a * a), 40);
+        if (m_musicZone == 0 && m_musicCol == i) { // (Material 3: the ring right on its edge)
+            const float o = md ? 3.f : 5.f;
+            r.drawRoundedRectOutline({b.x - d * 0.5f - o, b.y - d * 0.5f - o, d + 2.f * o, d + 2.f * o}, hue(ring * a), d * 0.5f + o, md ? 3.f : 2.5f);
+        }
+        icon(r, glyphs[i], b.x, b.y, i == 2 ? 30.f : 22.f, i == 2 ? (md ? m_m3.onPrimary.withAlpha(a) : nxui::Color(0.f, 0.f, 0.f, a)) : ink.withAlpha(a));
     }
     // The volume.
     const nxui::Rect vol = musicVolume(dy);
-    icon(r, "speaker", kMusicInfoX + 14.f, vol.y + 4.f, 22.f, kWhite.withAlpha(0.85f * a));
-    r.drawRoundedRect(vol, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 4.f);
+    icon(r, "speaker", kMusicInfoX + 14.f, vol.y + 4.f, 22.f, ink.withAlpha(0.85f * a));
+    r.drawRoundedRect(vol, track.withAlpha(track.a * a), 4.f);
     const int volume = spot ? std::max(0, m_sp.volume) : m_settings.musicVolume;
     const float v = static_cast<float>(volume) / 100.f;
-    r.drawRoundedRect({vol.x, vol.y, vol.width * v, vol.height}, kWhite.withAlpha(0.9f * a), 4.f);
-    r.drawCircle({vol.x + vol.width * v, vol.y + 4.f}, m_musicZone == 1 ? 11.f : 9.f, kWhite.withAlpha(a), 24);
+    r.drawRoundedRect({vol.x, vol.y, vol.width * v, vol.height}, md ? hue(a) : kWhite.withAlpha(0.9f * a), 4.f);
+    r.drawCircle({vol.x + vol.width * v, vol.y + 4.f}, m_musicZone == 1 ? 11.f : 9.f, ink.withAlpha(a), 24);
     if (m_musicZone == 1)
-        r.drawRoundedRectOutline({vol.x - 10.f, vol.y - 14.f, vol.width + 20.f, 36.f}, accent(ring * a), 18.f, 2.f);
+        r.drawRoundedRectOutline({vol.x - 10.f, vol.y - 14.f, vol.width + 20.f, 36.f}, hue(ring * a), 18.f, 2.f);
     const std::string pct = spot && m_sp.volume < 0 ? std::string("-") : std::to_string(volume) + "%";
-    textMid(r, m_fBody, pct, vol.x + vol.width + 18.f, vol.y + 4.f, kMuted.withAlpha(a), 0.9f);
+    textMid(r, m_fBody, pct, vol.x + vol.width + 18.f, vol.y + 4.f, quiet.withAlpha(a), 0.9f);
 
-    // The playlist.
-    r.drawRect({kMusicListX - 22.f, 112.f + dy, 1.f, kMusicListBottom - 100.f}, nxui::Color(1.f, 1.f, 1.f, 0.10f * a));
-    icon(r, "playlist", kMusicListX + 10.f, 106.f + dy, 20.f, kMuted.withAlpha(a));
-    textMid(r, m_fPill, spot ? "Spotify" : "Playlist", kMusicListX + 30.f, 106.f + dy, kMuted.withAlpha(a), 0.9f);
-    const int songs = spot ? 0 : static_cast<int>(titles.size());
-    if (spot) { // where it plays, instead of the songs
-        const std::string where = m_sp.device.empty() ? std::string("No device playing") : trf("Playing on {device}", {m_sp.device});
-        textMid(r, m_fBody, fit(m_fBody, where, kMusicListW - 10.f, 0.9f), kMusicListX + 10.f, 152.f + dy, kWhite.withAlpha(a), 0.9f);
-        textMid(r, m_fBody, "The buttons need Spotify Premium", kMusicListX + 10.f, 184.f + dy, kMuted.withAlpha(0.8f * a), 0.85f);
+    // Track list beside the player controls.
+    const float listTop = spot ? kQueueTop : kMusicListTop;
+    const float rowHeight = spot ? kQueueRowH : kMusicRowH;
+    const float headingY = spot ? kQueueHeading : 106.f;
+    r.drawRect({kMusicListX - 22.f, headingY + 6.f + dy, 1.f, kMusicListBottom - headingY},
+               md ? m_m3.outline.withAlpha(0.4f * a) : nxui::Color(1.f, 1.f, 1.f, 0.10f * a));
+    icon(r, "playlist", kMusicListX + 10.f, headingY + dy, 20.f, quiet.withAlpha(a));
+    textMid(r, m_fPill, spot ? "YouTube Music" : "Playlist", kMusicListX + 30.f, headingY + dy, ink.withAlpha(a), 0.9f);
+    const int songs = static_cast<int>(spot ? m_sp.queue.size() : titles.size());
+    if (spot) {
+        textMid(r, m_fBody, "Queue", kMusicListX, headingY + 28.f + dy, quiet.withAlpha(a), 0.9f);
+        textMid(r, m_fBody, "Playlists", kMusicListX + 164.f, headingY + 28.f + dy, hue(a), 0.82f);
+        const std::string browse = "X Browse";
+        textMid(r, m_fBody, browse, kMusicListX + kMusicListW - measured(m_fBody, browse).x * 0.85f,
+                headingY + 28.f + dy, hue(a), 0.85f);
+        if (songs == 0)
+            textMid(r, m_fBody, "Queue is empty", kMusicListX + 8.f, listTop + 20.f + dy, quiet.withAlpha(a), 0.9f);
+        const std::string queueHint = "Y Remove   R Auto-next: " + std::string(m_sp.autoAdvance ? "On" : "Off");
+        textMid(r, m_fBody, queueHint, kMusicListX + kMusicListW * 0.5f, kMusicListBottom - 10.f + dy,
+                quiet.withAlpha(0.78f * a), 0.72f);
     }
-    const float want = std::clamp(m_musicRow * kMusicRowH - (kMusicListBottom - kMusicListTop) * 0.5f + kMusicRowH * 0.5f, 0.f,
-                                  std::max(0.f, songs * kMusicRowH - (kMusicListBottom - kMusicListTop)));
-    m_musicListScroll += (want - m_musicListScroll) * 0.25f;
-    r.pushClipRect({kMusicListX - 6.f, kMusicListTop + dy, kMusicListW + 12.f, kMusicListBottom - kMusicListTop});
+    const float listHeight = kMusicListBottom - listTop;
+    const float want = std::clamp(m_musicRow * rowHeight - listHeight * 0.5f + rowHeight * 0.5f, 0.f,
+                                  std::max(0.f, songs * rowHeight - listHeight));
+    m_musicListScroll = std::clamp(m_musicListScroll, 0.f, std::max(0.f, songs * rowHeight - listHeight));
+    if (!m_musicListManualScroll) m_musicListScroll += (want - m_musicListScroll) * 0.25f;
+    r.pushClipRect({kMusicListX - 6.f, listTop + dy, kMusicListW + 12.f, listHeight});
     for (int i = 0; i < songs; ++i) {
-        const nxui::Rect row{kMusicListX, kMusicListTop + dy + i * kMusicRowH - m_musicListScroll, kMusicListW, kMusicRowH - 6.f};
-        if (row.y + row.height < kMusicListTop + dy || row.y > kMusicListBottom + dy) continue;
-        const bool current = i == now && m_settings.music, chosen = m_musicZone == 2 && m_musicRow == i;
-        if (current || chosen) r.drawRoundedRect(row, nxui::Color(1.f, 1.f, 1.f, (chosen ? 0.12f : 0.06f) * a), 14.f);
-        if (chosen) r.drawRoundedRectOutline(row, accent(ring * a), 14.f, 2.f);
+        const nxui::Rect row{kMusicListX, listTop + dy + i * rowHeight - m_musicListScroll, kMusicListW, rowHeight - 6.f};
+        if (row.y + row.height < listTop + dy || row.y > kMusicListBottom + dy) continue;
+        const bool current = spot ? m_sp.active && i == m_sp.queueIndex : i == now && m_settings.music;
+        const bool chosen = m_musicZone == 2 && m_musicRow == i;
+        if (current || chosen) r.drawRoundedRect(row, md ? m_m3.secondaryC.withAlpha((chosen ? 1.f : 0.55f) * a) : nxui::Color(1.f, 1.f, 1.f, (chosen ? 0.12f : 0.06f) * a), 14.f);
+        if (chosen) r.drawRoundedRectOutline(row, hue(ring * a), 14.f, 2.f);
         const float cy = row.y + row.height * 0.5f;
-        textMid(r, m_fBody, std::to_string(i + 1), row.x + 12.f, cy, kMuted.withAlpha(0.7f * a), 0.9f);
-        textMid(r, m_fPill, fit(m_fPill, titles[(size_t)i], row.width - 80.f, 0.9f), row.x + 38.f, cy,
-                current ? accent(a) : kWhite.withAlpha(a), 0.9f);
+        const auto& title = spot ? m_sp.queue[i].title : titles[i];
+        const bool hasArtist = spot && !m_sp.queue[i].artist.empty();
+        textMid(r, m_fBody, std::to_string(i + 1), row.x + 10.f, cy, quiet.withAlpha(0.7f * a), 0.8f);
+        textMid(r, m_fPill, fit(m_fPill, title, row.width - (spot ? 94.f : 80.f), 0.9f), row.x + 36.f, cy - (hasArtist ? 9.f : 0.f),
+                current ? hue(a) : ink.withAlpha(a), 0.9f);
+        if (hasArtist)
+            textMid(r, m_fBody, fit(m_fBody, m_sp.queue[i].artist, row.width - 80.f, 0.78f),
+                    row.x + 36.f, cy + 11.f, quiet.withAlpha(a), 0.78f);
         if (current) // little bars that move with it
             for (int k = 0; k < 3; ++k) {
                 const float h = 6.f + 14.f * (playing ? m_viz[(size_t)(4 + k * 9)] : 0.15f);
-                r.drawRoundedRect({row.x + row.width - 34.f + k * 8.f, cy + 9.f - h, 5.f, h}, accent(a), 2.f);
+                r.drawRoundedRect({row.x + row.width - 34.f + k * 8.f, cy + 9.f - h, 5.f, h}, hue(a), 2.f);
             }
+        if (spot && !m_sp.queue.empty())
+            textMid(r, m_fBody, "×", row.x + row.width - 18.f, cy, chosen ? ink.withAlpha(a) : quiet.withAlpha(0.8f * a), 1.2f);
     }
     r.popClipRect();
 
@@ -7076,7 +7421,7 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
         const float lv = m_viz[(size_t)i];
         const float h = 4.f + 118.f * lv;
         const nxui::Rect b{left + i * step + 3.f, baseY - h, bw, h};
-        const nxui::Color col = nxui::Color::lerp(accent(1.f), kWhite, lv * 0.45f);
+        const nxui::Color col = nxui::Color::lerp(hue(1.f), ink, lv * 0.45f);
         r.drawRoundedRect(b, col.withAlpha((0.55f + 0.45f * lv) * a), std::min(bw * 0.5f, 5.f));
         r.drawRoundedRect({b.x, baseY + 6.f, bw, h * 0.28f}, col.withAlpha(0.14f * a), std::min(bw * 0.5f, 4.f));
     }
@@ -7398,9 +7743,18 @@ void CardsActivity::buildSettings() {
                 if (m_settings.lockMusic) {
                     m_musicPausedForLock = false;
                     m_audio.resume();
+                    if (m_switubePausedForLock) switubeDo(Switube::Cmd::Resume);
+                    m_switubePausedForLock = false;
+                    m_switubePausePendingForLock = false;
                 } else {
                     m_audio.pause();
                     m_musicPausedForLock = true;
+#ifdef SWITCHU_MENU
+                    m_switubePausePendingForLock = true;
+                    m_switube.start();
+                    m_switube.setWatching(true);
+                    m_spWatch = true;
+#endif
                 }
             }
         },
@@ -7456,6 +7810,28 @@ void CardsActivity::buildSettings() {
     m_sheet.push_back(std::move(lockTab));
 
     Section sound{"Sound", "music", {}};
+#ifdef SWITCHU_MENU
+    sound.rows.push_back(choice("Music player", [this]() { return std::string(m_settings.switube ? "YouTube Music" : "HOME music"); },
+        [this, save](int) {
+            m_settings.switube = !m_settings.switube;
+            m_audio.setMusic(homeMusic(), m_settings.musicVolume);
+            save();
+        }, "Downloads can keep playing while you play a game."));
+    sound.rows.push_back(action("Browse YouTube Music", [this, save]() {
+        m_settings.switube = true;
+        m_audio.setMusic(homeMusic(), m_settings.musicVolume);
+        save();
+        m_sheetOpen = false;
+        openSwitubeBrowse(true);
+    }));
+    sound.rows.push_back(action("Downloads", [this, save]() {
+        m_settings.switube = true;
+        m_audio.setMusic(homeMusic(), m_settings.musicVolume);
+        save();
+        m_sheetOpen = false;
+        openSwitubeBrowse(false);
+    }));
+#endif
     sound.rows.push_back(toggle("Music", [this]() { return m_settings.music; }, [this, save]() {
         m_settings.music = !m_settings.music;
         m_audio.setMusic(homeMusic(), m_settings.musicVolume);
@@ -9213,9 +9589,20 @@ void CardsActivity::keepTextCachesSmall() {
 
 // ---------------------------------------------------------------- input: popups and settings
 
+void CardsActivity::closePopup() {
+    if (auto back = std::exchange(m_switubeTrackBack, {})) back();
+    else m_menu.clear();
+}
+
 bool CardsActivity::updatePopup() {
     if (m_menu.empty()) return false;
-    listInput(m_menu, m_menuSel, [this]() { m_menu.clear(); });
+    if (m_menuSel >= 0 && m_menuSel < static_cast<int>(m_menu.size()) &&
+        m_menu[m_menuSel].songOptions && app().input().isDown(nxui::Button::X)) {
+        auto open = m_menu[m_menuSel].songOptions;
+        open();
+        return true;
+    }
+    listInput(m_menu, m_menuSel, [this]() { closePopup(); });
     return true;
 }
 
@@ -9390,9 +9777,9 @@ bool CardsActivity::handleTouch() {
         }
         return in.isTouching() || in.touchUp();
     }
-    if (m_spQrOpen) { // a tap closes the Spotify sign-in
+    if (m_qrOpen) { // a tap closes the companion app's code
         if (!in.touchUp()) return in.isTouching();
-        closeSpotifyQr();
+        closeCompanionQr();
         return true;
     }
     const float x = in.touchX(), y = in.touchY();
@@ -9494,19 +9881,31 @@ bool CardsActivity::handleTouch() {
         if (!in.touchUp()) return in.isTouching();
         nxui::Rect box;
         float rowH = 56.f;
-        popupGeometry(m_menu.size(), box, rowH);
+        popupGeometry(m_menu.size(), box, rowH, m_switubeBrowseOpen);
+        if (m_switubeBrowseOpen && box.contains(in.touchStartX(), in.touchStartY()) &&
+            std::abs(in.touchDeltaY()) > rowH * 0.55f) {
+            const int rows = static_cast<int>(std::round(in.touchDeltaY() / rowH));
+            m_menuSel = std::clamp(m_menuSel - rows, 0, static_cast<int>(m_menu.size()) - 1);
+            return true;
+        }
         if (!box.contains(x, y)) {
-            m_menu.clear();
+            closePopup();
             m_audio.play("hide_modal");
             return true;
         }
-        const int top = static_cast<int>(popupTop(m_menu.size(), m_menuSel));
+        const auto visibleRows = m_switubeBrowseOpen ? kMusicPopupRows : kPopupRows;
+        const int top = static_cast<int>(popupTop(m_menu.size(), m_menuSel, visibleRows));
         const int shownRow = static_cast<int>((y - box.y - 66.f) / rowH), row = top + shownRow;
-        if (y < box.y + 66.f || shownRow >= static_cast<int>(kPopupRows) || row < 0 || row >= static_cast<int>(m_menu.size()))
+        if (y < box.y + 66.f || shownRow >= static_cast<int>(visibleRows) || row < 0 || row >= static_cast<int>(m_menu.size()))
             return true;
         m_menuSel = row;
         MenuItem& item = m_menu[(size_t)row];
         const nxui::Rect r{box.x + 14.f, box.y + 66.f + rowH * static_cast<float>(shownRow), box.width - 28.f, rowH - 6.f};
+        if (item.songOptions && x >= r.x + r.width - 80.f) {
+            auto open = item.songOptions;
+            open();
+            return true;
+        }
         if (tapRow(item, r, r.x + r.width - 18.f - 150.f, 150.f) && item.run) {
             auto run = item.run;
             if (!item.stay) m_menu.clear();
@@ -9708,7 +10107,7 @@ void CardsActivity::onUpdate(float dt) {
     app().input().mergeRightStick();
     static const bool firstUpdate = (startStep("first update"), true);
     (void)firstUpdate;
-    updateSpotify();
+    updateSwitube();
 #ifdef SWITCHU_MENU
     switchu::timebudget::poll(); // the clock, once the time service has a session to spare
     if (!m_startedOk && m_time > 3.f) {
@@ -9972,6 +10371,10 @@ void CardsActivity::onUpdate(float dt) {
     step(m_optIn, 0.26f);
     step(m_pickIn, 0.26f);
     step(m_musicIn, 0.26f);
+    if (m_musicOpen && (switubeOn() ? m_sp.playing : m_settings.music && !m_audio.paused())) {
+        m_musicSpin = std::fmod(m_musicSpin + dt * 1.1f, 6.2831853f);
+        app().requestRedraw();
+    }
     step(m_quickListIn, 0.2f);
 #ifdef SWITCHU_MENU
     step(m_newsIn, 0.24f);
@@ -10581,8 +10984,8 @@ void CardsActivity::onUpdate(float dt) {
         }
         return;
     }
-    if (m_spQrOpen) { // over Settings
-        updateSpotifyQr();
+    if (m_qrOpen) { // the companion app's code (over Settings)
+        updateCompanionQr();
         return;
     }
     if (m_sheetOpen) {
@@ -10794,7 +11197,7 @@ void CardsActivity::draw(nxui::Renderer& r) {
     drawPower(r);
     drawTrophies(r);
     drawProfile(r);
-    drawSpotifyQr(r);
+    drawCompanionQr(r);
 #ifdef SWITCHU_MENU
     drawNews(r);
 #endif
@@ -10985,7 +11388,8 @@ void CardsActivity::drawTopBar(nxui::Renderer& r, float a) {
     const float wTemp = showTemp ? 24.f + measured(m_fPill, temp).x + 6.f + 26.f : 0.f;
     const float width = 9.f + face + 14.f + wClock + gap + bolt + wBattery + (showTemp ? gap + wTemp : 0.f)
                       + (showFree ? gap + 26.f + wFree : 0.f) + (m_settings.players ? gap + wPlayers : 0.f) + 18.f;
-    const nxui::Rect pill{kPillRight - width, y - 26.f, width, 52.f};
+    // Keep the center fixed as optional items and measured text widths change.
+    const nxui::Rect pill{kPillCenterX - width * 0.5f, y - 26.f, width, 52.f};
     frost(r, pill, 26.f, glassTint(a));
     r.drawRoundedRectOutline(pill, kGlassEdge.withAlpha(kGlassEdge.a * a), 26.f, 1.5f);
     float x = pill.x + 9.f;
@@ -11049,7 +11453,7 @@ void CardsActivity::drawTopBar(nxui::Renderer& r, float a) {
         r.drawRoundedRectOutline({kBellX - 26.f, y - 26.f, 52.f, 52.f}, accent(ring * a), 26.f, 3.f);
     if (m_unread > 0) badge(kBellX + 6.f, y - 37.f, m_unread);
     glassCircle(r, kMusicX, y, kCircle, top && m_topSel == kTopMusic, "music", 34.f, a, pressedOf(kTopMusic));
-    if (m_settings.music) { // playing: a little level meter under the note
+    if (m_sp.playing || (homeMusic() && !m_audio.paused())) {
         for (int i = 0; i < 3; ++i) {
             const float hgt = 3.f + 5.f * (0.5f + 0.5f * std::sin(m_decoTime * (5.f + i * 1.7f) + i));
             r.drawRect({kMusicX - 8.f + i * 6.f, y + 25.f - hgt, 3.f, hgt}, kWhite.withAlpha(0.8f * a));
@@ -11439,7 +11843,9 @@ void CardsActivity::drawLaunch(nxui::Renderer& r) {
         const float show = smoothstep(0.3f, 0.55f, t);
         if (const nxui::Texture* ic = iconOf()) {
             const float side = 140.f * (0.92f + 0.08f * easeOut((t - 0.3f) / 0.4f));
-            drawIcon(ic, {640.f - side * 0.5f, 300.f - side * 0.5f, side, side}, show);
+            const float scale = side / std::max({1, ic->width(), ic->height()});
+            const float w = ic->width() * scale, h = ic->height() * scale;
+            drawIcon(ic, {640.f - w * 0.5f, 300.f - h * 0.5f, w, h}, show);
         }
         const float ts = fitScale(m_fTitle, g->name, 1000.f);
         const std::string name = fit(m_fTitle, g->name, 1000.f, ts);
@@ -12463,7 +12869,22 @@ void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect&
     }
     const float cy = row.y + row.height * 0.5f;
     float x = row.x + 18.f;
-    if (item.picture) {
+    if (item.mediaTrack) {
+        constexpr float Size = 48.f;
+        const nxui::Rect tile{x, cy - Size * 0.5f, Size, Size};
+        const nxui::Texture* cover = nullptr;
+#ifdef SWITCHU_MENU
+        if (const auto found = m_switubeCovers.find(item.coverUrl); found != m_switubeCovers.end())
+            cover = found->second.get();
+#endif
+        if (cover) {
+            drawCover(r, cover, tile, 8.f, kWhite.withAlpha(a));
+        } else {
+            r.drawRoundedRect(tile, nxui::Color(1.f, 1.f, 1.f, 0.10f * a), 8.f);
+            icon(r, "music", tile.x + Size * 0.5f, cy, 22.f, kMuted.withAlpha(a));
+        }
+        x += Size + 16.f;
+    } else if (item.picture) {
         const float s = std::min(40.f, row.height - 10.f);
         r.drawTextureRounded(item.picture, {x, cy - s * 0.5f, s, s}, s * 0.5f, kWhite.withAlpha(a));
         x += s + 14.f;
@@ -12564,7 +12985,7 @@ void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect&
     const nxui::Color labelColour = item.danger ? (m3() ? kM3Error.withAlpha(a) : nxui::Color(1.f, 0.45f, 0.42f, a))
                                   : item.kind == MenuItem::Info && !item.value ? soft.withAlpha(a)
                                                                                : (m3() ? m_m3.onSurface : kWhite).withAlpha(a);
-    if (!item.detail.empty() && (wide || item.kind == MenuItem::Info)) {
+    if (!item.detail.empty() && (wide || item.mediaTrack || item.kind == MenuItem::Info)) {
         textMid(r, m_fPill, fit(m_fPill, item.label, room), x, cy - 11.f, labelColour);
         textMid(r, m_fBody, fit(m_fBody, item.detail, room, 0.88f), x, cy + 13.f, soft.withAlpha(0.8f * a), 0.88f);
     } else {
@@ -12610,7 +13031,7 @@ void CardsActivity::drawPopup(nxui::Renderer& r) {
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.42f * a));
     nxui::Rect base;
     float rowH = 56.f;
-    popupGeometry(m_menu.size(), base, rowH);
+    popupGeometry(m_menu.size(), base, rowH, m_switubeBrowseOpen);
     const nxui::Rect box = scaled(base, 0.94f + 0.06f * a);
     r.drawRoundedRect({box.x - 4.f, box.y + 12.f, box.width + 8.f, box.height + 4.f}, nxui::Color(0.f, 0.f, 0.f, 0.3f * a),
                       32.f); // its shadow
@@ -12625,7 +13046,8 @@ void CardsActivity::drawPopup(nxui::Renderer& r) {
     r.drawText(fit(m_fLabel, m_menuTitle, box.width - 48.f), {box.x + 26.f, box.y + 22.f}, &m_fLabel,
                (m3() ? m_m3.onSurface : kWhite).withAlpha(a));
     // The rows as one grouped list: a glass block, hairlines between them.
-    const size_t n = m_menu.size(), shown = std::min(n, kPopupRows), top = popupTop(n, m_menuSel);
+    const auto visibleRows = m_switubeBrowseOpen ? kMusicPopupRows : kPopupRows;
+    const size_t n = m_menu.size(), shown = std::min(n, visibleRows), top = popupTop(n, m_menuSel, visibleRows);
     r.drawRoundedRect({box.x + 14.f, box.y + 62.f, box.width - 28.f, rowH * static_cast<float>(shown) + 2.f},
                       m3() ? m_m3.surfaceHigh.withAlpha(a) : nxui::Color(1.f, 1.f, 1.f, 0.05f * a), m3() ? 24.f : 18.f);
     for (size_t i = top; i < top + shown; ++i) {
@@ -12635,7 +13057,10 @@ void CardsActivity::drawPopup(nxui::Renderer& r) {
             r.drawRect({row.x + 16.f, row.y + row.height + 2.5f, row.width - 32.f, 1.f}, nxui::Color(1.f, 1.f, 1.f, 0.08f * a));
         drawRow(r, m_menu[i], row, at == m_menuSel, a, false);
     }
-    drawHints(r, box.x + box.width - 24.f, box.y + box.height - 26.f, {{"A", "Choose"}, {"B", "Back"}}, a);
+    if (m_menuSel >= 0 && m_menuSel < static_cast<int>(n) && m_menu[m_menuSel].songOptions)
+        drawHints(r, box.right() - 24.f, box.bottom() - 26.f, {{"A", "Play"}, {"X", "Options"}, {"B", "Back"}}, a);
+    else
+        drawHints(r, box.right() - 24.f, box.bottom() - 26.f, {{"A", "Choose"}, {"B", "Back"}}, a);
 }
 
 void CardsActivity::drawHints(nxui::Renderer& r, float right, float cy,
@@ -12702,12 +13127,12 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
     // The music player: the song, its buttons, how far it is.
     const nxui::Rect player{x0, p.y + kQPlayerY, w, kQPlayerH};
     box(player, false);
-    const bool spot = spotifyOn();
+    const bool spot = switubeOn();
     std::string song = m_settings.music && !m_audio.trackName().empty() ? m_audio.trackName() : std::string("Not playing");
-    if (spot) song = !m_sp.track.empty() ? m_sp.track : spotifySignedIn() ? "Nothing on Spotify" : "Play signs in to Spotify";
+    if (spot) song = !m_sp.track.empty() ? m_sp.track : m_sp.connected ? "Nothing playing" : "Connecting to HomeNX Media...";
     const float ss = fitScale(m_fPill, song, w - 36.f, 0.8f);
     textMid(r, m_fPill, fit(m_fPill, song, w - 36.f, ss), player.x + 18.f, player.y + 26.f, kWhite.withAlpha(a), ss);
-    const std::string from = !spot ? tr("HOME music") : m_sp.artist.empty() ? std::string("Spotify") : "Spotify    " + m_sp.artist;
+    const std::string from = !spot ? tr("HOME music") : m_sp.artist.empty() ? std::string(m_sp.online ? "YouTube Music" : "Downloads") : m_sp.artist;
     textMid(r, m_fBody, fit(m_fBody, from, w - 36.f, 0.9f), player.x + 18.f, player.y + 50.f, kMuted.withAlpha(0.8f * a), 0.9f);
     const bool playing = spot ? m_sp.playing : m_settings.music && !m_audio.paused();
     const char* buttons[kQPlayerButtons] = {"prev", playing ? "pause" : "play", "next", "repeat", "shuffle", "playlist"};
@@ -12723,7 +13148,7 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
         icon(r, buttons[i], c.x, c.y, i == 1 ? 24.f : 22.f, i == 1 ? nxui::Color(0.f, 0.f, 0.f, a) : kWhite.withAlpha(a));
     }
     const float length = spot ? m_sp.durationMs / 1000.f : m_audio.duration();
-    const float songAt = spot ? spotifyPos() : m_audio.position();
+    const float songAt = spot ? switubePos() : m_audio.position();
     if (length > 0.f && (spot || m_settings.music)) {
         const float done = clamp01(songAt / length);
         const float by = player.y + kQPlayerH - 18.f;
@@ -12738,7 +13163,7 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
     // Music, Sound Effects, Brightness: a label, the value, a bar to slide.
     struct Slider { const char* name; const char* glyph; int value; };
     const Slider sliders[3] = {
-        {"Music", "music", m_settings.musicVolume},
+        {"Music", "music", spot ? m_sp.volume : m_settings.musicVolume},
         {"Sound Effects", "speaker", m_settings.soundVolume},
         {"Brightness", "sun", m_quick.brightness < 0.f ? -1 : static_cast<int>(std::lround(m_quick.brightness * 100.f))},
     };

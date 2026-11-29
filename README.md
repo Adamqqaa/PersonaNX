@@ -68,14 +68,20 @@ sdmc:/
   - **Home**: Ask who's playing (choose the profile when a game starts), the panel button, Look for new software
   - **Look**: one background picture for everything, the launch animation, TV resolution
   - **Lock screen**: on or off, a password, a picture
-  - **Sound**: HOME music or **Spotify**
+  - **Sound**: HOME music or **YouTube Music**
   - **Console**: sleep, and the date and time
   - **Pictures**: SteamGridDB, and Save every picture (readable copies in `config/CardsNX/pictures`)
-- **Spotify** shows and controls what plays on your phone, computer or speaker: song, cover, volume.
-  - You sign in by scanning one QR code with your phone on the same Wi-Fi.
-  - The first time, the phone page may ask for a Spotify Client ID: it shows how to make one, and you paste it
-    there.
-  - The Switch doesn't play Spotify's audio itself, and Spotify only lets Premium accounts use the buttons.
+- **YouTube Music** is built into CardsNX. Open **Settings > Sound > Browse YouTube Music**
+  to browse or search. Results show the song title, artist and cover. Select a song to play it
+  while HOME is open, add it to the queue, or save it to Downloads. The music player shows
+  the queue beside the controls and spins the current cover on the record label.
+- **Downloads** lists music downloaded through HomeNX or Switube. Start a downloaded track
+  before launching a game to keep it playing in the background.
+- Choose **Play SD video** from the music browser to play an MP4, MKV, or WebM file from
+  `/videos`. The video player supports sources up to 1080p. Press **A** to pause or resume
+  and **B** to return to HOME.
+- The YouTube Music client and background audio engine adapt source from
+  [Switube by dl3g0](https://github.com/dl3g0/Switube). The standalone Switube app is unnecessary.
 
 ## The Wii U look
 
@@ -163,3 +169,30 @@ The output goes to `build/cross/aarch64/release/`.
 ## License
 
 GPL-3.0: see [LICENSE](LICENSE). HomeNX is not affiliated with Nintendo. No games are provided.
+
+## In-game YouTube Music
+
+When upgrading from a music build with autostart, rename
+`atmosphere/contents/4200000000484D59/flags/boot2.flag` to `boot2.flag.disabled`
+on the SD card before rebooting. Extract the new package to the card root.
+During a game, open Tesla or Ultrahand, select **HomeNX Music**, and press X to
+start the sysmodule. If Horizon declines the launch, the overlay displays the result code.
+
+In the HOME YouTube Music menu, **Play** and **Add to queue** start the music
+sysmodule on demand. The HOME player and overlay share the same queue and volume. **Downloads**
+lists songs saved by HomeNX or Switube and plays them directly from the SD card.
+
+To keep a queue, open **Playlists** in the HOME music browser, choose **Save
+current queue as playlist**, and give it a name. Open the saved playlist from
+HOME or the in-game music overlay and select a song to start there. Playlists
+preserve the order of streamed songs and downloads on the SD card.
+
+On the Homebrew page, press **+** on an installed NRO and choose **Open in applet mode**.
+If another game is running, opening a homebrew card offers to close the game or
+keep it suspended while using applet mode.
+
+Open **Find a song** to type with the touch or controller keyboard, or choose
+**Discover songs**. Tap a result or highlight it and press A. Playback advances
+through the results and continues after you close the overlay. On the player
+screen, Y toggles playback, L and R skip tracks, and the slider controls music
+volume independently of the game. Streaming requires an internet connection.

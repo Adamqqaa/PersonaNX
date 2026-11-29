@@ -38,10 +38,10 @@ public:
     static bool prepareHbl();
     // Hands the process to an .nro through hbloader (.nro build only).
     // applicationOnly: never the Album (applet mode); false if that's not possible.
-    // Applet mode: through the Album's homebrew loader (no game borrowed; less memory for it).
-    bool launchNroApplet(const std::string& path);
     bool launchNro(const std::string& path, uint64_t hostTitleId = 0, AccountUid uid = {},
                    bool applicationOnly = false);
+    enum class NroMode { Default, Application, Applet };
+    bool launchNro(const std::string& path, uint64_t hostTitleId, AccountUid uid, NroMode mode);
     Result createMii();
     enum class FriendScreen { AddFriend, Requests };
     Result openFriendScreen(FriendScreen screen, AccountUid uid);
@@ -66,7 +66,7 @@ public:
     // while the game loads); closeForLaunch() then exits. false = not sent.
     bool requestLaunch(uint64_t titleId, AccountUid uid);
     void closeForLaunch();
-    void resumeApplication();
+    bool resumeApplication();
     void terminateApplication();
 
     void checkRunningApplication();

@@ -5,7 +5,7 @@
 #include "Mtp.hpp"
 #include "Settings.hpp"
 #include <switchu/lock_screen_policy.hpp>
-#include "Spotify.hpp"
+#include "Switube.hpp"
 
 #include <nxui/Activity.hpp>
 #include <nxui/core/Font.hpp>
@@ -166,6 +166,9 @@ private:
         std::function<std::string()> value;     // Choice / Info (and an Action's note)
         std::function<void(int)> change;        // Choice, Slider: -1 / +1; Toggle: flip
         std::function<float()> level;           // Toggle 0 / 1, Slider 0..1
+        std::string coverUrl;
+        bool mediaTrack = false;
+        std::function<void()> songOptions;
         const nxui::Texture* picture = nullptr; // a user's picture
         bool danger = false;                    // red (Delete)
         bool stay = false;                      // an action that keeps the popup open
@@ -279,7 +282,7 @@ private:
     // Starting things.
     void play();
     void launchGame(const Game& g);
-    void openNro(const std::string& path);
+    void openNro(const std::string& path, bool applet = false);
     void openNintendo(const Game& g);
     void openDiscord();
     void openBrowser();
@@ -328,6 +331,8 @@ private:
     float m_lockIn = 0.f, m_unlockT = -1.f; // opening it: 0 -> 1, then it's gone
     float m_lockIdle = 0.f;                 // locked and ignored for this long
     bool m_musicPausedForLock = false;      // the lock screen paused the music
+    bool m_switubePausedForLock = false;
+    bool m_switubePausePendingForLock = false;
     nxui::Font m_fLock, m_fLockDate;
     std::string m_date;
     void lock(bool shuffle = true); // (shuffle: a new wallpaper, if they rotate; not for a preview)
@@ -340,7 +345,7 @@ private:
     switchu::lockpw::Entry m_pw;
     void startPasswordSetup();
 #endif
-    bool closeEverything();
+    bool closeEverything(bool preserveMusicConnection = false);
 
     // Popups and screens.
     void openMenu(std::string title, std::vector<MenuItem> items);
@@ -350,41 +355,50 @@ private:
     bool m_musicOpen = false;
     float m_musicIn = 0.f, m_musicSpin = 0.f, m_musicBass = 0.f, m_musicListScroll = 0.f;
     int m_musicZone = 0, m_musicCol = 2, m_musicRow = 0; // zone 0 controls, 1 volume, 2 playlist
-    bool m_musicVolDrag = false;
+    bool m_musicVolDrag = false, m_musicSeekDrag = false, m_musicListDrag = false, m_musicListManualScroll = false;
+    float m_musicTouchStartY = 0.f, m_musicTouchLastY = 0.f;
+    int m_musicSeekTargetMs = -1;
     std::array<float, Audio::kBands> m_viz{};          // the bars, eased
     void updateMusic();
     bool musicTouch();
     void drawMusic(nxui::Renderer& r);
     void musicControl(int col); // shuffle, previous, play / pause, next, repeat
-    // Spotify in the music player (Settings > Sound > Music player; HOME only):
-    // what plays on a phone, computer or speaker, read every few seconds while
-    // the Music screen or Quick Settings shows it, and their buttons.
-    bool spotifyOn() const;
-    bool spotifySignedIn() const;
-    bool homeMusic() const { return m_settings.music && !spotifyOn(); } // HOME's own songs play
-    void spotifyDo(Spotify::Cmd c, int value = 0);
-    float spotifyPos() const; // seconds into the song (it moves on from when it was read)
-    void updateSpotify();
-    Spotify::Now m_sp;
-    nxui::Texture m_spCover;
-    // Signing in: a QR code for a phone on the same Wi-Fi.
-    void signInSpotify();
-    void updateSpotifyQr();
-    void closeSpotifyQr();
-    void drawSpotifyQr(nxui::Renderer& r);
-    bool m_spQrOpen = false;
-    std::string m_spQrText;
-    bool m_qrCompanion = false;
+    // Switube's background service in the music screen and Quick Settings.
+    bool switubeOn() const;
+    bool homeMusic() const { return m_settings.music && !switubeOn() && !m_sp.playing; }
+    void switubeDo(Switube::Cmd c, int value = 0);
+    float switubePos() const;
+    void updateSwitube();
+    void openSwitubeBrowse(bool online = true, bool playlists = false);
+    void showSwitubePage(const Switube::Page& page);
+    void closePopup();
+    std::function<void()> m_switubeTrackBack;
+    Switube::Now m_sp;
+    bool m_switubeBrowseOpen = false;
+    // The companion app's pairing QR code (Settings > Internet > Pair a phone).
+    void openCompanionQr();
+    void updateCompanionQr();
+    void closeCompanionQr();
+    void drawCompanionQr(nxui::Renderer& r);
+    bool m_qrOpen = false;
+    std::string m_qrText;
+    std::vector<std::uint8_t> m_qr; // its squares, row by row
+    int m_qrSize = 0;
     // Settings: up and down repeat while held; a finger dragging the rows scrolls them (and the
     // chosen row stops pulling the list back until the d-pad is used).
     float m_sheetRepeat = 0.f, m_sheetDragY = 0.f, m_sheetDragFrom = 0.f;
-    bool m_sheetDragging = false, m_sheetFree = false; // the QR screen shows the companion app's pairing code (not Spotify's)
-    void openCompanionQr();
-    std::vector<std::uint8_t> m_spQr; // its squares, row by row
-    int m_spQrSize = 0;
+    bool m_sheetDragging = false, m_sheetFree = false;
 #ifdef SWITCHU_MENU
-    Spotify m_spotify;
+    Switube m_switube;
     bool m_spWatch = false;
+    std::string m_switubeQuery;
+    std::uint64_t m_switubeResultGeneration = 0;
+    std::size_t m_switubeResultIndex = 0;
+    std::atomic<bool> m_switubeCoverCancel{true};
+    std::future<std::vector<std::uint8_t>> m_switubeCoverJob;
+    std::string m_switubeCoverUrl;
+    std::map<std::string, std::unique_ptr<nxui::Texture>> m_switubeCovers;
+    void updateSwitubeCovers();
 #endif
     // + > Title picture: the game's pictures to choose from, in a grid.
     bool m_pickOpen = false;
@@ -1020,9 +1034,10 @@ private:
     int m_reopenSec = -1, m_reopenRow = 0; // Settings comes back where it was (rememberSheet)
     void rememberSheet();
     AppletLauncher m_launcher;
+    std::string m_pendingNroPath;
     std::uint64_t m_pendingLaunch = 0; // starts once the open game has closed (a game's id, or a .nro's)
     void resumeOpen(int index);
-    void askCloseFirst(std::uint64_t open, const std::string& title, std::uint64_t next);
+    void askCloseFirst(std::uint64_t open, const std::string& title, std::uint64_t next, std::string appletPath = {});
     void syncHomebrewFlag(); // Settings > Home > Keep homebrew open, for the daemon
     void pumpDaemon();
     std::uint64_t hostTitleId() const;
