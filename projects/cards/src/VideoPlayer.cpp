@@ -81,6 +81,7 @@ bool VideoPlayer::open(const std::string& path) {
     m_stop.store(false);
     m_paused.store(false);
     m_ended.store(false);
+    m_failed.store(false);
     m_pos.store(0.f);
     m_dur.store(0.f);
     m_fresh = false;
@@ -95,7 +96,10 @@ bool VideoPlayer::open(const std::string& path) {
 void VideoPlayer::run(std::string path) {
 #ifdef CARDS_VIDEO
     AVFormatContext* fmt = nullptr;
-    if (avformat_open_input(&fmt, path.c_str(), nullptr, nullptr) < 0) {
+    // "file:" first: ffmpeg reads "sdmc:/..." as a protocol called sdmc (so nothing opened).
+    const std::string url = path.rfind("file:", 0) == 0 ? path : "file:" + path;
+    if (avformat_open_input(&fmt, url.c_str(), nullptr, nullptr) < 0) {
+        m_failed.store(true);
         m_ended.store(true);
         return;
     }
@@ -119,6 +123,7 @@ void VideoPlayer::run(std::string path) {
     if (!vc) {
         avcodec_free_context(&ac);
         avformat_close_input(&fmt);
+        m_failed.store(true);
         m_ended.store(true);
         return;
     }

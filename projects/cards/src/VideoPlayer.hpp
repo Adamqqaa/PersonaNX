@@ -28,6 +28,7 @@ public:
     float duration() const { return m_dur.load(); }
     bool paused() const { return m_paused.load(); }
     bool ended() const { return m_ended.load(); }
+    bool failed() const { return m_failed.load(); } // (it couldn't be opened or decoded)
     void togglePause() { m_paused.store(!m_paused.load()); }
     void skip(float seconds); // from where it is now
 
@@ -39,7 +40,7 @@ private:
     double clock() const;
 
     std::thread m_thread;
-    std::atomic<bool> m_stop{false}, m_paused{false}, m_ended{false};
+    std::atomic<bool> m_stop{false}, m_paused{false}, m_ended{false}, m_failed{false};
     std::atomic<float> m_pos{0.f}, m_dur{0.f};
     std::atomic<float> m_seekBy{0.f};
     std::atomic<bool> m_seekWanted{false};

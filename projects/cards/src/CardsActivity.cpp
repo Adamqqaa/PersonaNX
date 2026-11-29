@@ -1181,6 +1181,25 @@ const Game* CardsActivity::current() {
 
 void CardsActivity::applyTheme() {
     m_theme = nxui::Theme::dark();
+    if (m3()) { // Material 3 / Soft / Snow: solid surfaces, no glass edge, its colours
+        m_theme.panelBase = m_m3.surfaceC.withAlpha(1.f);
+        m_theme.panelBorder = nxui::Color(0.f, 0.f, 0.f, 0.f);
+        m_theme.panelHighlight = nxui::Color(0.f, 0.f, 0.f, 0.f);
+        m_theme.iconDefault = m_m3.surfaceHigh;
+        m_theme.cursorNormal = m_m3.primary;
+        m_theme.cursorGlow = m_m3.primary.withAlpha(0.12f);
+        m_theme.textPrimary = m_m3.onSurface;
+        m_theme.textSecondary = m_m3.onSurfaceVar;
+        m_theme.panelCornerRadius = 28.f;
+        m_theme.cellCornerRadius = 16.f;
+#ifdef SWITCHU_MENU
+        if (m_social) m_social->setFrosted(false);
+#endif
+        return;
+    }
+#ifdef SWITCHU_MENU
+    if (m_social) m_social->setFrosted(true);
+#endif
     m_theme.panelBase = nxui::Color(0.08f, 0.09f, 0.13f, 0.86f);
     m_theme.panelBorder = nxui::Color(1.f, 1.f, 1.f, 0.16f);
     m_theme.panelHighlight = nxui::Color(1.f, 1.f, 1.f, 0.05f);
@@ -2742,6 +2761,7 @@ void CardsActivity::openBrowser() {
 // HomeNX's keyboard, kept above every screen that asks for it.
 void CardsActivity::ensureTextEntry() {
     ensureHxFonts();
+    applyTheme(); // (the style's colours, as they are now)
     if (!m_textEntry) {
         m_textEntry = std::make_shared<TextEntryScreen>();
         m_textEntry->setFont(&m_hxFont);
@@ -2827,6 +2847,7 @@ void CardsActivity::openSocial() {
             if (!u.picture.empty() && tex->loadFromMemory(app().gpu(), app().renderer(), u.picture.data(), u.picture.size(), 128))
                 face = tex;
         }
+    applyTheme(); // (the style's colours, as they are now)
     m_audio.play("show_modal");
     m_social->show(uid, name, face);
     focusManager().setFocus(m_social.get());
@@ -5558,8 +5579,10 @@ void CardsActivity::updatePicker() {
             if (in.isDown(B::DLeft) || in.isDown(B::LStickL)) m_video->skip(-10.f);
             if (in.isDown(B::DRight) || in.isDown(B::LStickR)) m_video->skip(10.f);
             if (in.isDown(B::B) || m_video->ended()) {
+                const bool failed = m_video->failed();
                 stopVideo();
                 m_audio.play("hide_modal");
+                if (failed) say("That video didn't play.");
             }
             return;
         }
@@ -8933,10 +8956,15 @@ void CardsActivity::drawMessage(nxui::Renderer& r) {
         const float w = std::max(measured(m_fBody, first).x, measured(m_fBody, second).x) + 44.f;
         const float h = second.empty() ? 42.f : 68.f;
         const nxui::Rect pill{640.f - w * 0.5f, 450.f + 10.f * (1.f - a) - (h - 42.f) * 0.5f - (m_moving ? 52.f : 0.f), w, h};
-        frost(r, pill, 21.f, nxui::Color(0.06f, 0.07f, 0.10f, 0.75f * a));
-        r.drawRoundedRectOutline(pill, nxui::Color(1.f, 1.f, 1.f, 0.15f * a), 21.f, 1.5f);
-        textMid(r, m_fBody, first, pill.x + 22.f, pill.y + (second.empty() ? 21.f : 22.f), kWhite.withAlpha(a));
-        if (!second.empty()) textMid(r, m_fBody, second, pill.x + 22.f, pill.y + 46.f, kWhite.withAlpha(a));
+        if (m3()) { // Material 3: a snackbar, the surface's colours the other way round
+            r.drawRoundedRect(pill, m_m3.onSurface.withAlpha(a), 10.f);
+        } else {
+            frost(r, pill, 21.f, nxui::Color(0.06f, 0.07f, 0.10f, 0.75f * a));
+            r.drawRoundedRectOutline(pill, nxui::Color(1.f, 1.f, 1.f, 0.15f * a), 21.f, 1.5f);
+        }
+        const nxui::Color ink = (m3() ? m_m3.surface : kWhite).withAlpha(a);
+        textMid(r, m_fBody, first, pill.x + 22.f, pill.y + (second.empty() ? 21.f : 22.f), ink);
+        if (!second.empty()) textMid(r, m_fBody, second, pill.x + 22.f, pill.y + 46.f, ink);
     }
 }
 
