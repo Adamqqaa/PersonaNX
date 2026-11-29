@@ -327,11 +327,11 @@ class Player : public tsl::Gui {
     }
     // The header: a turning record, the song, bars that move with it, and where it's at.
     static constexpr int kHeaderH = 236;
-    static tsl::gfx::Color mix(tsl::gfx::Color a, tsl::gfx::Color b, int t, int n) { // a to b, t of n
+    static tsl::Color mix(tsl::Color a, tsl::Color b, int t, int n) { // a to b, t of n
         auto ch = [&](int from, int to) { return static_cast<u8>(from + (to - from) * t / n); };
-        return tsl::gfx::Color(ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), ch(a.a, b.a));
+        return tsl::Color(ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), ch(a.a, b.a));
     }
-    static void pill(tsl::gfx::Renderer *r, int x, int y, int w, int h, tsl::gfx::Color c) { // round ends (solid colours)
+    static void pill(tsl::gfx::Renderer *r, int x, int y, int w, int h, tsl::Color c) { // round ends (solid colours)
         const int rad = h / 2;
         if (w < h) w = h;
         r->drawCircle(x + rad, y + rad, rad, true, c);
@@ -339,9 +339,9 @@ class Player : public tsl::Gui {
         r->drawRect(x + rad, y, w - 2 * rad, h, c);
     }
     void drawHeader(tsl::gfx::Renderer *r, int x, int y, int w) {
-        const tsl::gfx::Color top(0x3, 0x1, 0x5, 0xF), bottom(0x1, 0x1, 0x2, 0xF), none(0, 0, 0, 0);
-        const tsl::gfx::Color pink(0xF, 0x4, 0x8, 0xF), violet(0x8, 0x6, 0xF, 0xF), white(0xF, 0xF, 0xF, 0xF);
-        const tsl::gfx::Color soft(0xB, 0xB, 0xD, 0xF), track(0x3, 0x3, 0x4, 0xF);
+        const tsl::Color top(0x3, 0x1, 0x5, 0xF), bottom(0x1, 0x1, 0x2, 0xF), none(0, 0, 0, 0);
+        const tsl::Color pink(0xF, 0x4, 0x8, 0xF), violet(0x8, 0x6, 0xF, 0xF), white(0xF, 0xF, 0xF, 0xF);
+        const tsl::Color soft(0xB, 0xB, 0xD, 0xF), track(0x3, 0x3, 0x4, 0xF);
         for (int i = 0; i < kHeaderH; i += 4) r->drawRect(x, y + i, w, 4, mix(top, bottom, i, kHeaderH));
         const bool playing = status.playback_state == SwitubePlaybackState_Playing;
         u64 pos = status.position_ms; // (moves on between the service's answers, 4 a second)
@@ -359,11 +359,11 @@ class Player : public tsl::Gui {
         // The record: it turns while the song plays.
         const int cx = x + 84, cy = y + 116;
         r->drawCircle(cx, cy, 61, true, mix(top, pink, 3, 10));
-        r->drawCircle(cx, cy, 55, true, tsl::gfx::Color(0x1, 0x1, 0x1, 0xF));
-        for (int rad : {49, 43, 37, 31}) r->drawCircle(cx, cy, rad, false, tsl::gfx::Color(0x2, 0x2, 0x3, 0xF));
+        r->drawCircle(cx, cy, 55, true, tsl::Color(0x1, 0x1, 0x1, 0xF));
+        for (int rad : {49, 43, 37, 31}) r->drawCircle(cx, cy, rad, false, tsl::Color(0x2, 0x2, 0x3, 0xF));
         const float spin = static_cast<float>(pos) / 1000.f * 3.5f; // (33 rpm, near enough)
         r->drawCircle(cx + static_cast<int>(std::cos(spin) * 42.f), cy + static_cast<int>(std::sin(spin) * 42.f), 3, true,
-                      tsl::gfx::Color(0x6, 0x6, 0x7, 0xF));
+                      tsl::Color(0x6, 0x6, 0x7, 0xF));
         r->drawCircle(cx, cy, 20, true, pink);
         r->drawCircle(cx, cy, 13, true, violet);
         r->drawCircle(cx + static_cast<int>(std::cos(spin) * 8.f), cy + static_cast<int>(std::sin(spin) * 8.f), 2, true, white);
@@ -386,7 +386,7 @@ class Player : public tsl::Gui {
         if (filled > 6) pill(r, bx, by, filled, 6, pink);
         if (status.duration_ms) r->drawCircle(bx + filled, by + 3, 7, true, white);
         if (!connection.empty()) {
-            r->drawString(connection.c_str(), false, bx, y + 220, 15, tsl::gfx::Color(0xF, 0xA, 0x6, 0xF), bw);
+            r->drawString(connection.c_str(), false, bx, y + 220, 15, tsl::Color(0xF, 0xA, 0x6, 0xF), bw);
             return;
         }
         char at[16], all[16];
