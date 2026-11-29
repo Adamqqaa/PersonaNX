@@ -97,7 +97,7 @@ inline Result end(const char* subsystem, const char* operation, Result rc) {
 inline void run(void*) {
     constexpr size_t limit = 512 * 1024;
     mkdir("sdmc:/config", 0777);
-    mkdir("sdmc:/config/SwitchU", 0777);
+    mkdir("sdmc:/config/CardsNX", 0777);
     FILE* file = nullptr;
     size_t bytes = limit; // Check the existing log before opening it.
     struct stat status{};

@@ -301,7 +301,7 @@ void Switube::run() {
                 if (startupResult || Clock::now() >= startupDeadline) {
                     startupPending = false;
                     if (startupResult) failed(startupResult);
-                    else error("HomeNX Media did not respond. Check config/SwitchU/media/background.log.");
+                    else error("HomeNX Media did not respond. Check config/CardsNX/media/background.log.");
                     continue;
                 }
                 std::unique_lock<std::mutex> lock(m_mu);
@@ -419,7 +419,7 @@ void Switube::run() {
             youtube.describeQueue(snapshot);
             snapshot.queueIndex = -1;
             if (snapshot.active && !module) {
-                if (FILE* file = std::fopen("sdmc:/config/SwitchU/media/current-artwork-url", "r")) {
+                if (FILE* file = std::fopen("sdmc:/config/CardsNX/media/current-artwork-url", "r")) {
                     char cover[2049]{};
                     if (std::fgets(cover, sizeof(cover), file)) {
                         snapshot.cover = cover;

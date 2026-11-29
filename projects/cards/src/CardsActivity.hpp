@@ -1,6 +1,7 @@
 #pragma once
 #include "Audio.hpp"
 #include "Library.hpp"
+#include "VideoPlayer.hpp"
 #include "Mtp.hpp"
 #include "Settings.hpp"
 #include <switchu/lock_screen_policy.hpp>
@@ -99,6 +100,8 @@ private:
         std::uint64_t lastAccess = 0, selectedTick = 0;
         float cardIn = -10.f; // when it arrived (it fades in)
         float retryAt = 0.f;  // nothing came: asked again after this
+        bool iconAgain = false; // its plain icon came while another title picture search ran: its own is asked again
+        nxui::Color seed{0.f, 0.f, 0.f, 0.f}; // its main colour (Material 3's colours); a = 0: none yet
     };
     enum What { kCard, kBackground, kIcon, kLaunch }; // kLaunch: the art at full size, for the launch
     // The lists, read on a thread (HOME shows last time's at once).
@@ -138,6 +141,7 @@ private:
         bool again = false; // an icon for now: its title picture is asked for again
         std::vector<std::uint8_t> small; // a cover's very small copy (m_thumbs)
         int sw = 0, sh = 0;
+        nxui::Color seed{0.f, 0.f, 0.f, 0.f}; // a cover's or icon's main colour (Art::seed)
         int gen = 0;
     };
     // Bumped when every picture is let go (a Pictures setting changed): what was
@@ -322,7 +326,7 @@ private:
     std::string m_lockGameName;
     std::future<Pixels> m_lockJob;
     // Settings > Look > Lock screen: the time and date when the console wakes.
-    bool m_tv1080 = false; // Settings > Look > TV resolution (config/SwitchU/resolution.txt)
+    bool m_tv1080 = false; // Settings > Look > TV resolution (config/CardsNX/resolution.txt)
     bool m_locked = false, m_lockFonts = false;
     float m_lockIn = 0.f, m_unlockT = -1.f; // opening it: 0 -> 1, then it's gone
     float m_lockIdle = 0.f;                 // locked and ignored for this long
@@ -374,6 +378,19 @@ private:
     std::function<void()> m_switubeTrackBack;
     Switube::Now m_sp;
     bool m_switubeBrowseOpen = false;
+    // The companion app's pairing QR code (Settings > Internet > Pair a phone).
+    void openCompanionQr();
+    void updateCompanionQr();
+    void closeCompanionQr();
+    void drawCompanionQr(nxui::Renderer& r);
+    bool m_qrOpen = false;
+    std::string m_qrText;
+    std::vector<std::uint8_t> m_qr; // its squares, row by row
+    int m_qrSize = 0;
+    // Settings: up and down repeat while held; a finger dragging the rows scrolls them (and the
+    // chosen row stops pulling the list back until the d-pad is used).
+    float m_sheetRepeat = 0.f, m_sheetDragY = 0.f, m_sheetDragFrom = 0.f;
+    bool m_sheetDragging = false, m_sheetFree = false;
 #ifdef SWITCHU_MENU
     Switube m_switube;
     bool m_spWatch = false;
@@ -413,11 +430,66 @@ private:
     struct Achieved {
         std::vector<std::string> said; // "Name (Game)" for each new one
         long long newest = 0;          // the latest time anything was earned
+        struct Unlock {
+            std::string name, game;
+            int tier = 0, points = 0;
+        };
+        std::vector<Unlock> unlocks; // each new one, for its medal card
     };
     static Achieved collectAchievements(const std::vector<PlayStat>& stats, const std::map<std::uint64_t, std::string>& names,
                                         bool every, long long seenAt, std::uint32_t installed);
     std::future<Achieved> m_achJob;
     void openAchievements(const Game& g);
+    // Achievements (openTrophies): medals, points and your level; a medal card drops in when one is earned.
+    struct TrophyRow {
+        std::string name, about, status;
+        int tier = 0, points = 0;
+        bool done = false, heading = false;
+        float progress = 0.f;
+    };
+    struct TrophyToast {
+        std::string name, game;
+        int tier = 0, points = 0;
+    };
+    std::vector<TrophyRow> m_trophyRows, m_trophyTabs[2]; // (the tabs: this game, all games)
+    int m_trophyTab = 1;
+    std::string m_trophyGame; // this game's name (empty: no game chosen, only All games)
+    std::deque<TrophyToast> m_trophyToasts;
+    bool m_trophyOpen = false;
+    int m_trophySel = 0, m_trophyPoints = 0, m_trophyMedals[3] = {};
+    float m_trophyIn = 0.f, m_trophyScroll = 0.f, m_trophyToastAt = -1.f;
+    void openTrophies();
+    // The profile (the avatar: you, your level, the shelf of your best medals, your play) and search (Y).
+    struct ShelfMedal {
+        std::string name;
+        int tier = 0;
+        long long when = 0;
+    };
+    std::vector<ShelfMedal> m_shelf;
+    bool m_profileOpen = false;
+    int m_profileSel = 0, m_profilePlayed = 0, m_profilePoints = 0, m_profileMedals[3] = {};
+    float m_profileIn = 0.f;
+    std::uint64_t m_profileSeconds = 0, m_profileTopSeconds = 0;
+    std::string m_profileName, m_profileTop;
+    void openProfile();
+    struct ProfileUser { // one of the console's accounts, on the profile
+        AccountUidLike uid;
+        std::string name, code; // (code: its friend code, as HOME reads it)
+        std::unique_ptr<nxui::Texture> pic;
+    };
+    std::vector<ProfileUser> m_profileUsers;
+    std::future<std::vector<std::string>> m_profileCodesJob;
+    bool m_profileCodesRead = false;
+    int m_profileRow = 0, m_profileUser = 0; // the row chosen (0 the accounts, 1 the buttons) and the account
+    void profileAccount(int i);
+    int profileButtons() const;
+    void profileButton(int i);
+    void updateProfile();
+    void drawProfile(nxui::Renderer& r);
+    void openSearch();
+    void updateTrophies();
+    void drawTrophies(nxui::Renderer& r);
+    void drawTrophyToast(nxui::Renderer& r);
     std::vector<MenuItem> overallAchievementRows();
     void welcomeBack(const Game& g);        // Achievements > Welcome back, as it starts
     bool m_scanAsked = false;              // Settings > Home > Look for new software
@@ -427,6 +499,16 @@ private:
     bool m_introOpen = false;
     int m_introPage = 0;
     float m_introIn = 0.f;
+    float m_introStepIn = 1.f; // the step's own coming-in (0..1)
+    struct IntroStep {
+        int kind = 0, page = 0;
+    };
+    std::vector<IntroStep> introSteps() const;
+    void enterIntroStep();
+    std::vector<MenuItem> m_introRows;   // its setup step: Settings' own rows
+    int m_introRowSel = 0;
+    std::vector<nxui::Rect> m_introHits; // what can be tapped (the style tiles, the setup rows)
+    void drawStylePreview(nxui::Renderer& r, const nxui::Rect& tile, int style, float a);
     void updateIntro(float dt);
     // Back from a game: its last picture, shrinking into its card as HOME appears.
     std::unique_ptr<nxui::Texture> m_returnTex;
@@ -539,6 +621,69 @@ private:
     void drawCardExtras(nxui::Renderer& r); // after the blur: glass cards, badges, the sheen
     void drawLaunch(nxui::Renderer& r);
     void drawPanel(nxui::Renderer& r, float a);
+    // Settings > Look > Style > Material 3: a rail on the left, a big title, the status as one
+    // button group, the sort modes as chips, and the panel as a round sheet; its colours come
+    // from the chosen game's cover (updateM3). Where each button was drawn is kept for touch.
+    void drawTopBarM3(nxui::Renderer& r, float a);
+    void drawPanelM3(nxui::Renderer& r, float a);
+    void updateM3();
+    bool m3() const { return m_settings.style >= 1; } // (Soft is Material 3's layout in its own look)
+    bool soft() const { return m_settings.style == 2; }
+    bool snow() const { return m_settings.style == 3; } // (Snow: Material 3's layout, black and white only)
+    bool halo() const { return m_settings.layout == 1; } // Settings > Look > Layout > Halo
+    float haloFade(int index) const; // Halo: the cards further from the middle fade
+    // The Album's picture growing out of its square in the grid, and back (drawPicker, drawGalleryZoom).
+    float m_galleryOpenAt = -10.f, m_galleryCloseAt = -10.f, m_galleryTexAt = -10.f;
+    nxui::Rect m_galleryFrom{};
+    void closeGalleryView() {
+        stopVideo();
+        m_galleryView = false;
+        m_galleryCloseAt = m_time;
+    }
+    // An Album video playing in the viewer (A): its frames go through three textures in turn.
+    std::unique_ptr<VideoPlayer> m_video;
+    std::future<std::string> m_videoCopyJob; // a video in console memory, being copied out to play (albumVideoFile)
+    int m_videoCopyAt = -1;                  // the Album's picture it's for
+    void playVideoFile(const std::string& path);
+    std::unique_ptr<nxui::Texture> m_videoTex[3];
+    int m_videoTexAt = -1;
+    std::vector<std::uint8_t> m_videoPx;
+    void startVideo();
+    void stopVideo();
+    void drawGalleryZoom(nxui::Renderer& r);
+    bool m_keepGlass = false; // drawing the launch, the way back or the lock screen: glass in every Style
+    // A surface: Soft raises it off the background with its shadows (or presses it in); else a plain shape.
+    void softSurface(nxui::Renderer& r, const nxui::Rect& b, float radius, const nxui::Color& face, float a,
+                     bool pressed = false);
+    std::vector<int> bottomSlots() const; // the panel's buttons, left to right (activateBottom's numbers)
+    struct M3Colors {
+        nxui::Color primary, onPrimary, primaryC, onPrimaryC, secondaryC, onSecondaryC, tertiaryC, onTertiaryC,
+            surface, surfaceC, surfaceHigh, onSurface, onSurfaceVar, outline, shadowDark, shadowLight;
+    };
+    M3Colors m_m3{};
+    nxui::Color m_m3Seed{0.f, 0.f, 0.f, 0.f}; // eased towards the chosen cover's colour
+    float m_m3Time = 0.f, m_m3Dt = 0.f;
+    float m_m3Pill = -1.f;   // the rail's page pill: its place among the pages (it slides)
+    nxui::Font m_fHead;      // the big title (loaded the first time Material 3 draws)
+    bool m_headFont = false;
+    nxui::Rect m_topHit[kTopCount]{}, m_chipHit[4]{}, m_bottomHit[5]{};
+    // The rail (drawRailM3): what's on it, narrow or opened out (the three bars), and the d-pad on it.
+    enum RailKind { kRailTop, kRailPage, kRailExtra };
+    enum RailExtra { kXNews, kXUsers, kXPages, kXQuick, kXUpdates, kXClose, kXAchievements, kXSearch }; // (opened out only)
+    struct RailEntry {
+        int kind = kRailTop, value = 0; // kRailTop: a bar button (kTop...); kRailPage: a page; kRailExtra: RailExtra
+    };
+    std::vector<RailEntry> railEntries(bool expanded) const;
+    void setRail(bool open);
+    void toRail();
+    void activateRail(RailEntry e);
+    void navigateM3(int move, bool fresh, bool up, bool down, bool a, bool b);
+    void drawRailM3(nxui::Renderer& r, float a);
+    void drawPowerM3(nxui::Renderer& r);
+    bool m_onRail = false, m_railWant = false; // the focus is on the rail; it's opened out
+    int m_railSel = 0;                        // in railEntries(m_railWant)
+    float m_railOpen = 0.f;                   // 0 narrow .. 1 opened out (eased)
+    std::vector<std::pair<int, nxui::Rect>> m_railHit; // (railEntries index, where it was drawn)
     void drawPopup(nxui::Renderer& r);
     void drawSheet(nxui::Renderer& r);
     void drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect& row, bool chosen, float a, bool wide);
@@ -583,6 +728,7 @@ private:
         std::unique_ptr<nxui::Texture> tex;
         float in = 0.f;
         ArtKind kind = ArtKind::Grid; // (a box cover's red band is trimmed, as the full one's)
+        nxui::Color seed{0.f, 0.f, 0.f, 0.f}; // its main colour (Material 3's colours); a = 0: grey
     };
     struct ThumbPixels {
         std::uint64_t id = 0;

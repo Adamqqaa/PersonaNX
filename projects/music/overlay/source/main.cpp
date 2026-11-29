@@ -3,6 +3,7 @@
 #include <tesla.hpp>
 #include <switube/ipc_protocol.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <vector>
 
@@ -282,7 +283,7 @@ class Player : public tsl::Gui {
     int pendingVolume = -1;
     int pendingSeek = -1;
     tsl::elm::TrackBar *seek{};
-    u64 lastPoll = 0;
+    u64 lastPoll = 0, statusAt = 0; // (statusAt: when the status was read)
     bool checkedInstall = false;
     bool installed = false;
     u64 launchTick = 0;
@@ -335,36 +336,82 @@ class Player : public tsl::Gui {
         if (R_FAILED(rc))
             showError(connection, "Playback request failed", rc);
     }
+    // The header: a turning record, the song, bars that move with it, and where it's at.
+    static constexpr int kHeaderH = 236;
+    static tsl::Color mix(tsl::Color a, tsl::Color b, int t, int n) { // a to b, t of n
+        auto ch = [&](int from, int to) { return static_cast<u8>(from + (to - from) * t / n); };
+        return tsl::Color(ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), ch(a.a, b.a));
+    }
+    static void pill(tsl::gfx::Renderer *r, int x, int y, int w, int h, tsl::Color c) { // round ends (solid colours)
+        const int rad = h / 2;
+        if (w < h) w = h;
+        r->drawCircle(x + rad, y + rad, rad, true, c);
+        r->drawCircle(x + w - rad - 1, y + rad, rad, true, c);
+        r->drawRect(x + rad, y, w - 2 * rad, h, c);
+    }
     void drawHeader(tsl::gfx::Renderer *r, int x, int y, int w) {
-        const int cx = x + 67, cy = y + 97;
-        r->drawRect(x, y, w, 216, 0xF322);
-        r->drawCircle(cx, cy, 46, true, 0xF111);
-        for (int radius : {29, 34, 40})
-            r->drawCircle(cx, cy, radius, false, 0xF444);
-        r->drawCircle(cx, cy, 15, true, 0xFA7F);
-        r->drawCircle(cx, cy, 4, true, 0xF111);
-        r->drawString("YouTube Music", false, x + 22, y + 30, 17, 0xFFCA);
-        r->drawString(status.title[0] ? status.title : "HomeNX Music", false, x + 130, y + 93, 24, 0xFFFF,
-                      w - 152);
-        r->drawString(status.artist, false, x + 130, y + 122, 17, 0xFCCC, w - 152);
-        const int length = w - 48;
-        r->drawRect(x + 24, y + 157, length, 4, 0xF555);
-        if (status.duration_ms) {
-            int filled = static_cast<u64>(std::min(status.position_ms, status.duration_ms)) * length /
-                         status.duration_ms;
-            r->drawRect(x + 24, y + 157, filled, 4, 0xFA7F);
+        const tsl::Color top(0x3, 0x1, 0x5, 0xF), bottom(0x1, 0x1, 0x2, 0xF), none(0, 0, 0, 0);
+        const tsl::Color pink(0xF, 0x4, 0x8, 0xF), violet(0x8, 0x6, 0xF, 0xF), white(0xF, 0xF, 0xF, 0xF);
+        const tsl::Color soft(0xB, 0xB, 0xD, 0xF), track(0x3, 0x3, 0x4, 0xF);
+        for (int i = 0; i < kHeaderH; i += 4) r->drawRect(x, y + i, w, 4, mix(top, bottom, i, kHeaderH));
+        const bool playing = status.playback_state == SwitubePlaybackState_Playing;
+        u64 pos = status.position_ms; // (moves on between the service's answers, 4 a second)
+        if (playing && statusAt) pos += armTicksToNs(armGetSystemTick() - statusAt) / 1000000ULL;
+        if (status.duration_ms) pos = std::min<u64>(pos, status.duration_ms);
+        const float t = static_cast<float>(armTicksToNs(armGetSystemTick()) / 1000000ULL) / 1000.f;
+
+        // Where it's from, and whether it plays.
+        r->drawString("YouTube Music", false, x + 24, y + 36, 16, soft);
+        const char *state = !serviceIsActive(&service) ? "OFFLINE" : playing ? "PLAYING" : status.title[0] ? "PAUSED" : "READY";
+        const int cw = static_cast<int>(r->drawString(state, false, 0, 0, 13, none).first) + 26;
+        pill(r, x + w - 24 - cw, y + 17, cw, 26, playing ? pink : track);
+        r->drawString(state, false, x + w - 24 - cw + 13, y + 35, 13, white);
+
+        // The record: it turns while the song plays.
+        const int cx = x + 84, cy = y + 116;
+        r->drawCircle(cx, cy, 61, true, mix(top, pink, 3, 10));
+        r->drawCircle(cx, cy, 55, true, tsl::Color(0x1, 0x1, 0x1, 0xF));
+        for (int rad : {49, 43, 37, 31}) r->drawCircle(cx, cy, rad, false, tsl::Color(0x2, 0x2, 0x3, 0xF));
+        const float spin = static_cast<float>(pos) / 1000.f * 3.5f; // (33 rpm, near enough)
+        r->drawCircle(cx + static_cast<int>(std::cos(spin) * 42.f), cy + static_cast<int>(std::sin(spin) * 42.f), 3, true,
+                      tsl::Color(0x6, 0x6, 0x7, 0xF));
+        r->drawCircle(cx, cy, 20, true, pink);
+        r->drawCircle(cx, cy, 13, true, violet);
+        r->drawCircle(cx + static_cast<int>(std::cos(spin) * 8.f), cy + static_cast<int>(std::sin(spin) * 8.f), 2, true, white);
+        r->drawCircle(cx, cy, 3, true, bottom);
+
+        // The song, and little bars that move with it.
+        const int tx = x + 160, tw = w - 160 - 24;
+        r->drawString(status.title[0] ? status.title : "HomeNX Music", false, tx, y + 98, 22, white, tw);
+        r->drawString(status.artist[0] ? status.artist : "Pick a song below", false, tx, y + 126, 16, soft, tw);
+        for (int i = 0; i < 6; ++i) {
+            const float k = playing ? 0.5f + 0.5f * std::sin(t * (5.f + i * 1.3f) + i * 1.7f) : 0.f;
+            const int bh = 4 + static_cast<int>(k * 18.f);
+            r->drawRect(tx + i * 8, y + 162 - bh, 5, bh, mix(violet, pink, i, 5));
         }
-        char elapsed[48];
-        unsigned sec = status.position_ms / 1000, total = status.duration_ms / 1000;
-        std::snprintf(elapsed, sizeof(elapsed), "%u:%02u / %u:%02u", sec / 60, sec % 60, total / 60,
-                      total % 60);
-        r->drawString(connection.empty() ? elapsed : connection.c_str(), false, x + 24, y + 191, 16, 0xFDDD,
-                      length);
+
+        // Where it's at.
+        const int bx = x + 24, bw = w - 48, by = y + 184;
+        pill(r, bx, by, bw, 6, track);
+        const int filled = status.duration_ms ? static_cast<int>(pos * static_cast<u64>(bw) / status.duration_ms) : 0;
+        if (filled > 6) pill(r, bx, by, filled, 6, pink);
+        if (status.duration_ms) r->drawCircle(bx + filled, by + 3, 7, true, white);
+        if (!connection.empty()) {
+            r->drawString(connection.c_str(), false, bx, y + 220, 15, tsl::Color(0xF, 0xA, 0x6, 0xF), bw);
+            return;
+        }
+        char at[16], all[16];
+        std::snprintf(at, sizeof(at), "%u:%02u", static_cast<unsigned>(pos / 60000), static_cast<unsigned>(pos / 1000 % 60));
+        std::snprintf(all, sizeof(all), "%u:%02u", static_cast<unsigned>(status.duration_ms / 60000),
+                      static_cast<unsigned>(status.duration_ms / 1000 % 60));
+        r->drawString(at, false, bx, y + 220, 15, soft);
+        const int aw = static_cast<int>(r->drawString(all, false, 0, 0, 15, none).first);
+        r->drawString(all, false, bx + bw - aw, y + 220, 15, soft);
     }
 
   public:
     tsl::elm::Element *createUI() override {
-        auto *frame = new tsl::elm::HeaderOverlayFrame(216);
+        auto *frame = new tsl::elm::HeaderOverlayFrame(kHeaderH);
         frame->setHeader(new tsl::elm::CustomDrawer(
             [this](auto *r, int x, int y, int w, int) { drawHeader(r, x, y, w); }));
         auto *list = new tsl::elm::List();
@@ -470,6 +517,7 @@ class Player : public tsl::Gui {
             showError(connection, "Music service disconnected", rc);
             return;
         }
+        statusAt = armGetSystemTick();
         connection.clear();
         if (pendingVolume < 0)
             volume->setProgress(std::min(status.volume_permille / 10, 100u));

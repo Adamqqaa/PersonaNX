@@ -123,7 +123,7 @@ inline Result prepare() {
     if (kEnableExternalContentLaunch) {
         const uint64_t registerStartedAt = armGetSystemTick();
         Result ecsRc = switchu::daemon::registerExternalContent(
-            switchu::smi::kMenuTakeoverProgramId, "/switch/SwitchU/bin/menu");
+            switchu::smi::kMenuTakeoverProgramId, "/switch/CardsNX/bin/menu");
         if (R_FAILED(ecsRc)) {
             switchu::FileLog::log("[menu_la] external content registration failed rc=0x%X", ecsRc);
             resources::releaseHome();

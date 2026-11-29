@@ -14,7 +14,7 @@ extern "C" {
 #define HOMENX_MUSIC_SERVICE "hnxmusic"
 #define HOMENX_MUSIC_PROGRAM_ID UINT64_C(0x4200000000484D59)
 #define HOMENX_MEDIA_READY_TAG "daemon-media-v1"
-#define HOMENX_MEDIA_READY_PATH "sdmc:/config/SwitchU/media/background-ready.log"
+#define HOMENX_MEDIA_READY_PATH "sdmc:/config/CardsNX/media/background-ready.log"
 
 #define SWITUBE_IPC_API_VERSION_MAJOR 1u
 #define SWITUBE_IPC_API_VERSION_MINOR 0u

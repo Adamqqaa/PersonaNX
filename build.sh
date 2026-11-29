@@ -84,17 +84,17 @@ xmake install -o "$SD_ROOT" --root
 # Prepare package directories.
 step "Assembling SD-card package"
 
-BIN_DIR="$SD_ROOT/switch/SwitchU/bin"
+BIN_DIR="$SD_ROOT/switch/CardsNX/bin"
 mkdir -p "$BIN_DIR" \
-    "$SD_ROOT/switch/SwitchU/cards" \
-    "$SD_ROOT/switch/SwitchU/lockscreen"
+    "$SD_ROOT/switch/CardsNX/cards" \
+    "$SD_ROOT/switch/CardsNX/lockscreen"
 
 require_file "$SD_ROOT/switch/.overlays/homenx-music.ovl"
 require_file "$SD_ROOT/atmosphere/contents/4200000000484D59/exefs.nsp"
 
 # Build marker used by the updater
-mkdir -p "$SD_ROOT/switch/SwitchU"
-printf 'build %s\n' "$HOMENX_BUILD" > "$SD_ROOT/switch/SwitchU/homenx-build.txt"
+mkdir -p "$SD_ROOT/switch/CardsNX"
+printf 'build %s\n' "$HOMENX_BUILD" > "$SD_ROOT/switch/CardsNX/homenx-build.txt"
 
 # Application renaming for the SD-card layout.
 declare -A APPS=(
@@ -115,14 +115,14 @@ cp -f "$REPO_ROOT/projects/achievements/homenx-achievements.ovl" \
 
 require_dir "$REPO_ROOT/build/cards-romfs"
 cp -a "$REPO_ROOT/build/cards-romfs/." \
-    "$SD_ROOT/switch/SwitchU/cards/"
+    "$SD_ROOT/switch/CardsNX/cards/"
 
 # The lock screen's picture is the user's own (wallpaper.png/.jpg goes here).
 # Ship any default one placed in romfs/lockscreen, but the folder may simply be
 # absent — git keeps no empty directories and CI doesn't have it either.
 if [ -d "$REPO_ROOT/romfs/lockscreen" ]; then
     cp -a "$REPO_ROOT/romfs/lockscreen/." \
-        "$SD_ROOT/switch/SwitchU/lockscreen/"
+        "$SD_ROOT/switch/CardsNX/lockscreen/"
 fi
 
 # Remove obsolete install locations from previous package layouts.
@@ -131,8 +131,8 @@ for old in \
     "switch/HomeNX-Loader" \
     "switch/Homebrew Manager" \
     "switch/CardsNX" \
-    "switch/SwitchU/sounds/sounds" \
-    "switch/SwitchU/i18n/i18n"
+    "switch/CardsNX/sounds/sounds" \
+    "switch/CardsNX/i18n/i18n"
 do
     rm -rf -- "$SD_ROOT/$old"
 done
@@ -145,7 +145,7 @@ Copy the contents of this folder to the root of your Switch SD card
 and merge folders.
 
 Optional lock screen wallpaper: place wallpaper.png or wallpaper.jpg
-in switch/SwitchU/lockscreen/.
+in switch/CardsNX/lockscreen/.
 EOF
 
 # Package the complete SD-card directory.

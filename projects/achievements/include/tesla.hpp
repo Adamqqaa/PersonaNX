@@ -1195,13 +1195,13 @@ namespace tsl {
                 static u8* customFontData = nullptr;
                 if (!customFontData) {
                     char file[64] = {};
-                    if (FILE* f = fopen("sdmc:/config/SwitchU/font_overlay.txt", "r")) {
+                    if (FILE* f = fopen("sdmc:/config/CardsNX/font_overlay.txt", "r")) {
                         if (!fgets(file, sizeof(file), f)) file[0] = '\0';
                         fclose(f);
                     }
                     file[strcspn(file, "\r\n")] = '\0';
                     if (file[0] && !strchr(file, '/')) {
-                        const std::string path = std::string("sdmc:/switch/SwitchU/fonts/") + file;
+                        const std::string path = std::string("sdmc:/switch/CardsNX/fonts/") + file;
                         if (FILE* f = fopen(path.c_str(), "rb")) {
                             fseek(f, 0, SEEK_END);
                             const long size = ftell(f);

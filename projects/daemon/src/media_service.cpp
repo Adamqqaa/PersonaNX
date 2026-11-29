@@ -43,9 +43,9 @@ Result startBackend() {
 void start() {
     // The Switube engine runs inside the existing HOME daemon on demand.
     mkdir("sdmc:/config", 0755);
-    mkdir("sdmc:/config/SwitchU", 0755);
-    mkdir("sdmc:/config/SwitchU/media", 0755);
-    nxlog::setLogFile("sdmc:/config/SwitchU/media/background.log", 64 * 1024);
+    mkdir("sdmc:/config/CardsNX", 0755);
+    mkdir("sdmc:/config/CardsNX/media", 0755);
+    nxlog::setLogFile("sdmc:/config/CardsNX/media/background.log", 64 * 1024);
     nxlog::setQueueEnabled(false);
 
     const Result rc = startBackend();

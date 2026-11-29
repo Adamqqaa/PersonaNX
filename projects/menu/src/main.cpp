@@ -1,3 +1,4 @@
+#include <switchu/build_number.hpp>
 #include <switchu/recovery.hpp>
 #include <switchu/diagnostic.hpp>
 namespace diag = switchu::diagnostic;
@@ -232,8 +233,8 @@ extern "C" void __appInit(void) {
     }
 
     if (R_SUCCEEDED(rc))
-        diag::start("sdmc:/config/SwitchU/diagnostic-menu.log",
-                    "sdmc:/config/SwitchU/diagnostic-menu.old", &nxui::g_phase, &nxui::g_phaseSerial);
+        diag::start("sdmc:/config/CardsNX/diagnostic-menu.log",
+                    "sdmc:/config/CardsNX/diagnostic-menu.old", &nxui::g_phase, &nxui::g_phaseSerial);
     switchu::FileLog::open("menu");
     DebugLog::openFileLog();
     DebugLog::log("[menu] __appInit complete (sd mount: 0x%X)", rc);
@@ -280,12 +281,12 @@ extern "C" void __appExit(void) {
     smExit();
 }
 
-// Settings: TV resolution (config/SwitchU/resolution.txt "1080": 1920x1080 when
+// Settings: TV resolution (config/CardsNX/resolution.txt "1080": 1920x1080 when
 // docked; handheld and otherwise 1280x720). A 1080p start that never put a frame
 // on screen (its marker is still there next time) falls back to 720p and turns
 // the setting off, so HOME can't stay black.
-static constexpr const char* kResolutionFile = "sdmc:/config/SwitchU/resolution.txt";
-static constexpr const char* kResolutionTry = "sdmc:/config/SwitchU/resolution.try";
+static constexpr const char* kResolutionFile = "sdmc:/config/CardsNX/resolution.txt";
+static constexpr const char* kResolutionTry = "sdmc:/config/CardsNX/resolution.try";
 
 static bool displaySupports1080p() {
     s32 width = 0, height = 0;
@@ -522,7 +523,7 @@ int main(int argc, char* argv[]) {
         diag::begin("UI", "Select and construct activity BEGIN");
         // NXToggle's Home screen choice: CardsNX's card row instead of HomeNX's.
         std::string homeStyle;
-        std::getline(std::ifstream("sdmc:/config/SwitchU/frontend.txt"), homeStyle);
+        std::getline(std::ifstream("sdmc:/config/CardsNX/frontend.txt"), homeStyle);
         // A CardsNX start that crashes is followed by a safe one; if that crashes too, HomeNX's
         // HOME until the console restarts, not a black screen that flickers for ever.
         // (The count is cleared once CardsNX has run a moment.)

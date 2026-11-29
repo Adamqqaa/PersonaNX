@@ -68,7 +68,7 @@ Each component's full license text comes with its source code.
 
 ## Sounds and music
 
-The HOME sounds and the four menu songs (`switch/SwitchU/sounds/`) came with the project HomeNX started from.
+The HOME sounds and the four menu songs (`switch/CardsNX/sounds/`) came with the project HomeNX started from.
 Wii U sounds and music are Nintendo's.
 
 ## Contributors
