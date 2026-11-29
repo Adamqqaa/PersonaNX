@@ -10,6 +10,32 @@ namespace {
 using Item = tsl::elm::ListItem;
 Service service{};
 
+Result enableMusicAtBoot() {
+    FsFileSystem sd{};
+    Result rc = fsOpenSdCardFileSystem(&sd);
+    if (R_FAILED(rc)) return rc;
+
+    constexpr const char *flags = "/atmosphere/contents/4200000000484D59/flags";
+    constexpr const char *bootFlag = "/atmosphere/contents/4200000000484D59/flags/boot2.flag";
+    constexpr const char *parkedFlag = "/atmosphere/contents/4200000000484D59/flags/boot2.homenx-disabled";
+    FsDirEntryType type{};
+    rc = fsFsGetEntryType(&sd, flags, &type);
+    if (R_FAILED(rc)) rc = fsFsCreateDirectory(&sd, flags);
+    else if (type != FsDirEntryType_Dir) rc = MAKERESULT(Module_Libnx, LibnxError_BadInput);
+    if (R_SUCCEEDED(rc)) {
+        Result flagRc = fsFsGetEntryType(&sd, bootFlag, &type);
+        if (R_SUCCEEDED(flagRc)) rc = 0;
+        else {
+            Result parkedRc = fsFsGetEntryType(&sd, parkedFlag, &type);
+            if (R_SUCCEEDED(parkedRc)) rc = fsFsRenameFile(&sd, parkedFlag, bootFlag);
+            else rc = fsFsCreateFile(&sd, bootFlag, 0, 0);
+        }
+    }
+    if (R_SUCCEEDED(rc)) rc = fsFsCommit(&sd);
+    fsFsClose(&sd);
+    return rc;
+}
+
 bool browse(u32 command, const std::string &query = {}, u64 generation = 0, u32 index = 0) {
     if (!serviceIsActive(&service))
         return false;
@@ -251,6 +277,7 @@ class Player : public tsl::Gui {
     std::string connection = "Connecting…";
     tsl::elm::TrackBar *volume{};
     Item *play{};
+    Item *enableReboot{};
     Item *autoAdvanceItem{};
     int pendingVolume = -1;
     int pendingSeek = -1;
@@ -271,7 +298,7 @@ class Player : public tsl::Gui {
             showError(connection, "Check music exefs.nsp", rc);
         } else {
             installed = true;
-            connection = "Press X to start the music module.";
+            connection = "Music module is off. Select Enable & reboot to start YouTube Music.";
         }
         fsFsClose(&sd);
     }
@@ -292,29 +319,13 @@ class Player : public tsl::Gui {
                 return;
             }
         }
-        rc = pmshellInitialize();
-        if (R_FAILED(rc)) { showError(connection, "Open process manager", rc); return; }
-        NcmProgramLocation location{HOMENX_MUSIC_PROGRAM_ID, NcmStorageId_None, {}};
-        u64 pid;
-        rc = pmshellLaunchProgram(0, &location, &pid);
-        pmshellExit();
-        if (rc == KERNELRESULT(OutOfResource) && R_SUCCEEDED(pmdmntInitialize())) {
-            // Atmosphère pm:dmnt reports usage for the NPDM's applet resource group.
-            struct { u32 group, resource; } in{2, LimitableResource_Memory};
-            struct { u64 used, limit; } memory{}, threads{};
-            Result memRc = serviceDispatchInOut(pmdmntGetServiceSession(), 65001, in, memory);
-            in.resource = LimitableResource_Threads;
-            Result threadRc = serviceDispatchInOut(pmdmntGetServiceSession(), 65001, in, threads);
-            pmdmntExit();
-            if (R_SUCCEEDED(memRc) && R_SUCCEEDED(threadRc)) {
-                char detail[80];
-                std::snprintf(detail, sizeof(detail), "0x10801: %lu MiB / %lu threads free",
-                              (memory.limit - std::min(memory.limit, memory.used)) >> 20,
-                              threads.limit - std::min(threads.limit, threads.used));
-                connection = detail;
-            } else showError(connection, "Start music module", rc);
-        } else if (R_FAILED(rc)) showError(connection, "Start music module", rc);
-        else { launchTick = armGetSystemTick(); connection = "Starting music module…"; }
+        rc = enableMusicAtBoot();
+        if (R_FAILED(rc)) showError(connection, "Enable music at boot", rc);
+        else {
+            connection = "Enabled for next boot. Rebooting…";
+            rc = appletRequestToReboot();
+            if (R_FAILED(rc)) showError(connection, "Request reboot", rc);
+        }
     }
 
     void control(u32 command) {
@@ -368,6 +379,8 @@ class Player : public tsl::Gui {
             list->addItem(item);
             return item;
         };
+        enableReboot = row("Enable YouTube Music & reboot", [this] { startInstalledModule(); });
+        enableReboot->setValue("A");
         play = row("Play / pause", [this] { control(SwitubeIpcCommand_PlayPause); });
         play->setValue("Y");
         list->addItem(new tsl::elm::CategoryHeader("L  Previous     R  Next     •     Music volume"));
@@ -394,8 +407,7 @@ class Player : public tsl::Gui {
     }
     bool handleInput(u64 keys, u64, const HidTouchState &, HidAnalogStickState,
                      HidAnalogStickState) override {
-        if ((keys & HidNpadButton_X) && !serviceIsActive(&service))
-            startInstalledModule();
+        if ((keys & HidNpadButton_X) && !serviceIsActive(&service)) startInstalledModule();
         else if (keys & HidNpadButton_L)
             control(SwitubeIpcCommand_Previous);
         else if (keys & HidNpadButton_R)
@@ -466,6 +478,7 @@ class Player : public tsl::Gui {
             seek->setProgress(progress);
         }
         autoAdvanceItem->setValue((status.flags & SwitubeStatusFlag_AutoAdvance) ? "On" : "Off");
+        if (enableReboot) enableReboot->setText("YouTube Music is ready");
         play->setText(status.playback_state == SwitubePlaybackState_Playing ? "Pause" : "Play");
         SwitubeIpcBrowseHeader page{};
         if (R_SUCCEEDED(serviceDispatchOut(&service, SwitubeIpcCommand_GetBrowseHeader, page)) &&

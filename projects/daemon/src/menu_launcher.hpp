@@ -114,8 +114,9 @@ inline Result prepare() {
         g_externalRegistered = false;
     }
     const Result resourceRc = resources::prepareHome();
-    if (R_FAILED(resourceRc) && resources::homeSuspendPolicyActive()) {
-        switchu::FileLog::log("[menu_la] configured HOME sysmodule suspension failed rc=0x%X", resourceRc);
+    if (R_FAILED(resourceRc) &&
+        (resources::homeSuspendPolicyActive() || resourceRc == KERNELRESULT(OutOfResource))) {
+        switchu::FileLog::log("[menu_la] HOME resource preflight failed rc=0x%X", resourceRc);
         resources::releaseHome();
         return resourceRc;
     }

@@ -329,6 +329,9 @@ private:
     bool m_musicPausedForLock = false;      // the lock screen paused the music
     bool m_switubePausedForLock = false;
     bool m_switubePausePendingForLock = false;
+#ifdef SWITCHU_MENU
+    bool m_bootMemoryWarning = false;
+#endif
     nxui::Font m_fLock, m_fLockDate;
     std::string m_date;
     void lock(bool shuffle = true); // (shuffle: a new wallpaper, if they rotate; not for a preview)

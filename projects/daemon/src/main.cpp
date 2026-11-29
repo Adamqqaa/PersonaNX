@@ -2170,6 +2170,8 @@ struct LaunchResourceProfile {
     struct Usage { u64 used, limit; };
     u64 initialUsed = 0;
     bool haveBaseline = false;
+    u64 lastMemoryFree = 0, lastMemoryRequired = 0;
+    bool memoryShort = false;
 
     Result query(LimitableResource resource, Usage& out) {
         struct { u32 group, resource; } in{group, static_cast<u32>(resource)};
@@ -2177,6 +2179,7 @@ struct LaunchResourceProfile {
     }
 
     Result check(u64 required) {
+        memoryShort = false;
         for (auto resource : {LimitableResource_Memory, LimitableResource_Threads}) {
             Usage out{};
             Result rc = query(resource, out);
@@ -2187,6 +2190,11 @@ struct LaunchResourceProfile {
             }
             const u64 free = out.limit - std::min(out.limit, out.used);
             const u64 needed = resource == LimitableResource_Memory ? required : 1;
+            if (resource == LimitableResource_Memory) {
+                lastMemoryFree = free;
+                lastMemoryRequired = needed;
+                memoryShort = free < needed;
+            }
             char stage[120];
             std::snprintf(stage, sizeof(stage), "%s free=%llu minimum=%llu",
                 resource == LimitableResource_Memory ? "bytes" : "threads",
@@ -2228,8 +2236,11 @@ struct LaunchResourceProfile {
             return policy.is_open() ? rc : 0;
         }
         const u64 start = armGetSystemTick();
-        constexpr u64 budgetNs = 2'000'000'000ULL;
-        auto stopModule = [&](u64 id, bool force) -> Result {
+        // A HOME transition is only this slow when measured memory is short.
+        // Give several small sysmodules time to exit instead of abandoning
+        // preparation after the first one or two slow process terminations.
+        constexpr u64 budgetNs = 8'000'000'000ULL;
+        auto stopModule = [&](u64 id, bool force, bool autoManaged = false) -> Result {
             if (armTicksToNs(armGetSystemTick() - start) >= budgetNs)
                 return KERNELRESULT(TimedOut);
             char path[100];
@@ -2238,7 +2249,7 @@ struct LaunchResourceProfile {
             std::error_code ec;
             if (id == launchingId || id == smi::kMenuTakeoverProgramId || id == daemon::app::suspendedTitleId() ||
                 (id >= 0x0100000000000000ULL && id <= 0x0100000000001FFFULL) ||
-                !std::filesystem::is_regular_file(path, ec)) {
+                (!autoManaged && !std::filesystem::is_regular_file(path, ec))) {
                 if (force) return MAKERESULT(Module_Libnx, LibnxError_NotFound);
                 return 0;
             }
@@ -2283,6 +2294,45 @@ struct LaunchResourceProfile {
             rc = check(required);
             if (rc != KERNELRESULT(OutOfResource)) return rc;
         }
+
+        // A memory policy may be too small for a user's installed sysmodule
+        // set. On measured HOME-pool shortage, automatically try remaining
+        // third-party Atmosphere modules enabled with boot2.flag. This is a
+        // temporary HOME handoff: stopped processes are restarted when the
+        // HOME holder closes. Core title IDs, games, and HomeNX are excluded.
+        std::vector<u64> automaticCandidates;
+        std::error_code scanError;
+        constexpr const char* contentsPath = "sdmc:/atmosphere/contents";
+        for (std::filesystem::directory_iterator it(contentsPath, scanError), end;
+             !scanError && it != end; it.increment(scanError)) {
+            if (!it->is_directory(scanError)) continue;
+            const auto idText = it->path().filename().string();
+            if (idText.size() != 16 ||
+                idText.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+                continue;
+            const auto id = std::strtoull(idText.c_str(), nullptr, 16);
+            if (id == launchingId || id == smi::kMenuTakeoverProgramId ||
+                id == daemon::app::suspendedTitleId() ||
+                (id >= 0x0100000000000000ULL && id <= 0x0100000000001FFFULL))
+                continue;
+            const auto modulePath = it->path();
+            if (std::filesystem::is_regular_file(modulePath / "flags/boot2.flag", scanError))
+                automaticCandidates.push_back(id);
+            if (scanError) break;
+        }
+        if (scanError) log("optional sysmodule scan failed", MAKERESULT(Module_Libnx, LibnxError_NotFound));
+        std::sort(automaticCandidates.begin(), automaticCandidates.end());
+        automaticCandidates.erase(std::unique(automaticCandidates.begin(), automaticCandidates.end()),
+                                  automaticCandidates.end());
+        for (const u64 id : automaticCandidates) {
+            rc = stopModule(id, false, true);
+            if (R_FAILED(rc)) {
+                report(id, "automatic HOME suspension failed", rc);
+                continue;
+            }
+            rc = check(required);
+            if (rc != KERNELRESULT(OutOfResource)) return rc;
+        }
         return KERNELRESULT(OutOfResource);
     }
 
@@ -2309,6 +2359,7 @@ static LaunchResourceProfile home{"HOME", "sdmc:/config/SwitchU/home-resources.c
 static LaunchResourceProfile application{"application", "sdmc:/config/SwitchU/application-resources.conf", 1};
 static bool homePrepared = false;
 static Result homeResult = 0;
+static bool bootMemoryWarningRecorded = false;
 
 Result prepareHome() {
     if (!homePrepared) {
@@ -2316,6 +2367,23 @@ Result prepareHome() {
         // Smallest supported HOME heap rung, before allowing for code and stacks.
         homeResult = home.prepare(96ULL << 20);
         home.log("preparation", homeResult);
+        if (!bootMemoryWarningRecorded) {
+            bootMemoryWarningRecorded = true;
+            constexpr const char *warningPath = "sdmc:/config/SwitchU/home-memory-warning.txt";
+            if (home.memoryShort) {
+                if (FILE *warning = std::fopen(warningPath, "w")) {
+                    std::fprintf(warning, "%llu %llu\n",
+                                 static_cast<unsigned long long>(home.lastMemoryFree),
+                                 static_cast<unsigned long long>(home.lastMemoryRequired));
+                    std::fclose(warning);
+                    // This marker must survive a later HOS freeze so the HOME
+                    // process can explain the measured shortage on next boot.
+                    switchu::commitSdCard("HOME memory warning");
+                }
+            } else {
+                std::remove(warningPath);
+            }
+        }
     }
     return homeResult;
 }

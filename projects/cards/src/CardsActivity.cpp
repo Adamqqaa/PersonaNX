@@ -825,6 +825,32 @@ bool CardsActivity::onCreate() {
                   ticksMs(tEnd - tRest), ticksMs(tEnd - m_perfCreateTick));
     perfLine(line);
     startStep("created");
+#ifdef SWITCHU_MENU
+    if (m_atBoot) {
+        constexpr const char *warningPath = "sdmc:/config/SwitchU/home-memory-warning.txt";
+        std::ifstream warning(warningPath);
+        std::uint64_t freeBytes = 0, requiredBytes = 0;
+        if (warning >> freeBytes >> requiredBytes) {
+            m_bootMemoryWarning = true;
+            MenuItem headroom = info("Measured HOME memory", [freeBytes, requiredBytes]() {
+                return std::to_string(freeBytes >> 20) + " MiB free / " +
+                       std::to_string(requiredBytes >> 20) + " MiB required";
+            });
+            headroom.detail = "HomeNX could not reserve its measured minimum at startup.";
+            MenuItem advice = info("What to do", []() {
+                return std::string("Disable optional Atmosphere sysmodules at boot, then restart.");
+            });
+            advice.detail = "HomeNX measures the HOME resource pool; it cannot attribute memory to individual modules.";
+            MenuItem proceed = action("Continue to HOME", [this, warningPath]() {
+                m_bootMemoryWarning = false;
+                std::remove(warningPath);
+                closePopup();
+            });
+            proceed.stay = true;
+            openMenu("Low HOME memory", {std::move(headroom), std::move(advice), std::move(proceed)});
+        }
+    }
+#endif
     return true;
 }
 
@@ -8141,6 +8167,9 @@ void CardsActivity::keepTextCachesSmall() {
 // ---------------------------------------------------------------- input: popups and settings
 
 void CardsActivity::closePopup() {
+#ifdef SWITCHU_MENU
+    if (m_bootMemoryWarning) return;
+#endif
     if (auto back = std::exchange(m_switubeTrackBack, {})) back();
     else m_menu.clear();
 }

@@ -172,15 +172,16 @@ GPL-3.0: see [LICENSE](LICENSE). HomeNX is not affiliated with Nintendo. No game
 
 ## In-game YouTube Music
 
-When upgrading from a music build with autostart, rename
-`atmosphere/contents/4200000000484D59/flags/boot2.flag` to `boot2.flag.disabled`
-on the SD card before rebooting. Extract the new package to the card root.
-During a game, open Tesla or Ultrahand, select **HomeNX Music**, and press X to
-start the sysmodule. If Horizon declines the launch, the overlay displays the result code.
+The overlay cannot launch an Atmosphère sysmodule as an installed app. If the
+music service is not already running, open Tesla or Ultrahand, select
+**HomeNX Music**, and press X to enable it at boot; restart the console, then
+open the overlay again. This replaces the old failed launch path that showed
+`0xFA000A08` (`ApplicationNotFound`).
 
-In the HOME YouTube Music menu, **Play** and **Add to queue** start the music
-sysmodule on demand. The HOME player and overlay share the same queue and volume. **Downloads**
-lists songs saved by HomeNX or Switube and plays them directly from the SD card.
+In the HOME YouTube Music menu, **Play** and **Add to queue** start the daemon's
+background media service on demand. The HOME player and in-game overlay share
+the same queue and volume when that service is running. **Downloads** lists
+songs saved by HomeNX or Switube and plays them directly from the SD card.
 
 To keep a queue, open **Playlists** in the HOME music browser, choose **Save
 current queue as playlist**, and give it a name. Open the saved playlist from
