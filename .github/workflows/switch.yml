@@ -220,7 +220,8 @@ jobs:
           mv "dist/frontend/switch/Homebrew Manager/Homebrew Manager.nro" dist/frontend/switch/CardsNX/bin/homebrew-manager.nro
           # CardsNX (the card-row HOME screen) too: switch/CardsNX/.
           mv dist/frontend/switch/CardsNX/CardsNX.nro dist/frontend/switch/CardsNX/bin/cardsnx.nro
-          rm -rf dist/frontend/switch/NXToggle dist/frontend/switch/HomeNX-Loader "dist/frontend/switch/Homebrew Manager" dist/frontend/switch/CardsNX
+          # (not switch/CardsNX: it is the main folder now, bin/ and all; its app was moved into bin/ above)
+          rm -rf dist/frontend/switch/NXToggle dist/frontend/switch/HomeNX-Loader "dist/frontend/switch/Homebrew Manager"
           # CardsNX as HOME (NXToggle > Home screen): its fonts, icons, certificate
           # and GameTDB index, where the menu looks for them.
           mkdir -p dist/frontend/switch/CardsNX/cards
@@ -232,6 +233,8 @@ jobs:
           # what the on-console updaters download: the same minus the parts that
           # never change between builds (menu music, eSpeak voices, the pinned
           # Sphaira), 13 MB instead of 50 MB. An existing install keeps those.
+          test -s dist/frontend/switch/CardsNX/bin/menu/main  # (HOME itself: never ship a zip without it)
+          test -s dist/frontend/switch/CardsNX/bin/cardsnx.nro
           cd dist/frontend && zip -r "$GITHUB_WORKSPACE/out/HomeNX-full.zip" atmosphere switch
           zip -r "$GITHUB_WORKSPACE/out/HomeNX-frontend.zip" atmosphere switch             -x 'switch/CardsNX/sounds/*' 'switch/CardsNX/espeak-ng-data/*' 'switch/CardsNX/bin/sphaira.nro'
 
