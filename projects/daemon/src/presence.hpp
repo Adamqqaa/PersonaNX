@@ -556,7 +556,9 @@ inline bool ensureNet() {
     net.tcp_rx_buf_max_size = 0x8000;
     net.udp_tx_buf_size = 0x800;
     net.udp_rx_buf_size = 0x800;
-    net.sb_efficiency = 1;
+    // Room for 4 connections at once: the companion app's stays open, and the Discord status needs
+    // its gateway and an API call beside it (with room for 1, its sockets couldn't open: curl 7).
+    net.sb_efficiency = 4;
     net.num_bsd_sessions = 2; // (two threads)
     up = R_SUCCEEDED(socketInitialize(&net));
     if (up) curl_global_init_mem(CURL_GLOBAL_DEFAULT, nlMalloc, nlFree, nlRealloc, nlStrdup, nlCalloc);
@@ -564,16 +566,6 @@ inline bool ensureNet() {
 }
 
 inline void threadFunc(void*) {
-    // Small socket buffers: this is a few messages a minute.
-    SocketInitConfig net = *socketGetDefaultInitConfig();
-    net.tcp_tx_buf_size = 0x2000;
-    net.tcp_rx_buf_size = 0x4000;
-    net.tcp_tx_buf_max_size = 0x4000;
-    net.tcp_rx_buf_max_size = 0x8000;
-    net.udp_tx_buf_size = 0x800;
-    net.udp_rx_buf_size = 0x800;
-    net.sb_efficiency = 1;
-    net.num_bsd_sessions = 1;
     bool netUp = false, pmUp = false;
     Gateway gw;
     Config cfg;
