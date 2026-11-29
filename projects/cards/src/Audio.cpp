@@ -23,7 +23,7 @@
 namespace cards {
 namespace {
 
-constexpr const char* kSounds = "sdmc:/switch/SwitchU/sounds/wiiu";
+constexpr const char* kSounds = "sdmc:/switch/CardsNX/sounds/wiiu";
 std::atomic<bool> g_trackEnded{false};
 
 void onTrackEnded() { g_trackEnded = true; } // SDL_mixer's thread: just a flag

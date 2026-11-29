@@ -119,9 +119,9 @@ bool NativeYoutube::ready() {
     switube::native::cancel = &m_cancel;
     if (!m_initialized && themeshop::http::initialize()) {
         std::error_code ec;
-        std::filesystem::create_directories("sdmc:/config/SwitchU/media", ec);
+        std::filesystem::create_directories("sdmc:/config/CardsNX/media", ec);
         nxlog::setQueueEnabled(false);
-        nxlog::setLogFile("sdmc:/config/SwitchU/media/youtube.log", 64 * 1024);
+        nxlog::setLogFile("sdmc:/config/CardsNX/media/youtube.log", 64 * 1024);
         m_initialized = m_client.init();
     }
     return m_initialized;

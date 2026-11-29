@@ -16,7 +16,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sd", type=Path, help="Mounted SD card root")
     args = parser.parse_args()
-    config = args.sd / "config" / "SwitchU"
+    config = args.sd / "config" / "CardsNX"
     print("HomeNX boot diagnostics")
     for component in ("daemon", "menu"):
         print(f"\n{component.upper()}")

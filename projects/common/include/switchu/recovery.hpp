@@ -11,7 +11,7 @@ inline bool validMarker(const char* path) {
 
 inline bool enabled() {
     // Evaluated once per HOME process so loads and saves use the same mode.
-    static const bool active = validMarker("sdmc:/config/SwitchU/recovery.flag");
+    static const bool active = validMarker("sdmc:/config/CardsNX/recovery.flag");
     return active;
 }
 

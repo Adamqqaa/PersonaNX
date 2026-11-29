@@ -195,10 +195,10 @@ constexpr const char* kHbmenuOriginal = "sdmc:/hbmenu.nro.homenx-original";
 // The Loader ships inside HomeNX's own folder (every updater writes there);
 // switch/HomeNX-Loader/ was build 13's spot, which older updaters skipped.
 constexpr const char* kLoaderSources[] = {
-    "sdmc:/switch/SwitchU/bin/homenx-loader.nro",
+    "sdmc:/switch/CardsNX/bin/homenx-loader.nro",
     "sdmc:/switch/HomeNX-Loader/HomeNX-Loader.nro",
 };
-constexpr const char* kLoaderNext = "sdmc:/config/SwitchU/hbl_next.txt";
+constexpr const char* kLoaderNext = "sdmc:/config/CardsNX/hbl_next.txt";
 
 bool nroNamed(const char* path, const char* name) {
     HomebrewApp app;
@@ -220,7 +220,7 @@ bool writeLine(const char* path, const std::string& line) {
 // Loader there, which hands over to the requested .nro or to Sphaira.
 // The Loader is compiled into the menu (CI generates loader_nro.inc from the
 // built HomeNX-Loader.nro), so it can't go missing; the copies in
-// switch/SwitchU/bin/ are only a fallback for builds without it.
+// switch/CardsNX/bin/ are only a fallback for builds without it.
 #if __has_include("generated/loader_nro.inc")
 #include "generated/loader_nro.inc" // const unsigned char kLoaderNroData[]
 #define HOMENX_EMBEDDED_LOADER 1
@@ -262,7 +262,7 @@ bool AppletLauncher::installLoader() {
     g_loaderError.clear();
     const std::vector<std::uint8_t> loader = loaderBytes();
     if (loader.empty()) {
-        g_loaderError = "The Loader isn't in this HomeNX build or in switch/SwitchU/bin/.";
+        g_loaderError = "The Loader isn't in this HomeNX build or in switch/CardsNX/bin/.";
         return false;
     }
     std::error_code ec;
@@ -311,14 +311,14 @@ void AppletLauncher::restoreHbmenu() {
 }
 
 // The updaters only write inside HomeNX's folders, so apps that live elsewhere
-// ship in switch/SwitchU/bin and are copied out here.
+// ship in switch/CardsNX/bin and are copied out here.
 void AppletLauncher::installBundledApps() {
     static const struct { const char* source; const char* dir; const char* target; } kApps[] = {
-        {"sdmc:/switch/SwitchU/bin/homenx-toggle.nro", "sdmc:/switch/NXToggle",
+        {"sdmc:/switch/CardsNX/bin/homenx-toggle.nro", "sdmc:/switch/NXToggle",
          "sdmc:/switch/NXToggle/NXToggle.nro"},
-        {"sdmc:/switch/SwitchU/bin/homebrew-manager.nro", "sdmc:/switch/Homebrew-Manager",
+        {"sdmc:/switch/CardsNX/bin/homebrew-manager.nro", "sdmc:/switch/Homebrew-Manager",
          "sdmc:/switch/Homebrew-Manager/Homebrew-Manager.nro"},
-        {"sdmc:/switch/SwitchU/bin/cardsnx.nro", "sdmc:/switch/CardsNX",
+        {"sdmc:/switch/CardsNX/bin/cardsnx.nro", "sdmc:/switch/CardsNX",
          "sdmc:/switch/CardsNX/CardsNX.nro"},
     };
     // Same bytes, not just the same size: .nro/.ovl segments are page-aligned,
@@ -342,13 +342,13 @@ void AppletLauncher::installBundledApps() {
     { // the Homebrew Manager's first name: HomeNX Updater
         std::error_code ec;
         std::filesystem::remove_all("sdmc:/switch/HomeNX-Updater", ec);
-        std::filesystem::remove("sdmc:/switch/SwitchU/bin/homenx-updater.nro", ec);
+        std::filesystem::remove("sdmc:/switch/CardsNX/bin/homenx-updater.nro", ec);
         std::filesystem::remove_all("sdmc:/switch/HomeNX-Cards", ec); // CardsNX's first name
-        std::filesystem::remove("sdmc:/switch/SwitchU/bin/homenx-cards.nro", ec);
+        std::filesystem::remove("sdmc:/switch/CardsNX/bin/homenx-cards.nro", ec);
         std::filesystem::remove_all("sdmc:/switch/HomeNX-Toggle", ec); // NXToggle's first name
         // The Discord overlay is gone (nx-ovlloader crashed on it: User Break 0x1159).
         std::filesystem::remove("sdmc:/switch/.overlays/homenx-discord.ovl", ec);
-        std::filesystem::remove("sdmc:/switch/SwitchU/bin/homenx-discord.ovl", ec);
+        std::filesystem::remove("sdmc:/switch/CardsNX/bin/homenx-discord.ovl", ec);
     }
     for (const auto& app : kApps) {
         std::error_code ec;
@@ -387,7 +387,7 @@ void AppletLauncher::installBundledApps() {
     {
         std::error_code gone;
         std::filesystem::remove("sdmc:/switch/.overlays/homenx-achievements.ovl", gone);
-        std::filesystem::remove("sdmc:/switch/SwitchU/bin/homenx-achievements.ovl", gone);
+        std::filesystem::remove("sdmc:/switch/CardsNX/bin/homenx-achievements.ovl", gone);
     }
     // Ultrahand settings for the overlay, in sdmc:/config/ultrahand/overlays.ini:
     // force_support=true: it's built with the new libnx (MOD0 "LNY2"), but an
@@ -443,7 +443,7 @@ void AppletLauncher::installBundledApps() {
     // HOME or a game started: back to the 4 MB default, once (the overlay does
     // the same). A size chosen in Ultrahand afterwards is left alone.
     constexpr const char* kHeap = "sdmc:/config/nx-ovlloader/heap_size.bin";
-    constexpr const char* kHeapRestored = "sdmc:/config/SwitchU/overlay_heap_restored";
+    constexpr const char* kHeapRestored = "sdmc:/config/CardsNX/overlay_heap_restored";
     if (!std::filesystem::exists(kHeapRestored, ec)) {
         std::uint64_t size = 0;
         if (std::FILE* f = std::fopen(kHeap, "rb")) {
@@ -458,8 +458,8 @@ void AppletLauncher::installBundledApps() {
 }
 
 namespace {
-constexpr const char* kHblAppletDir = "sdmc:/switch/SwitchU/bin/hbl-applet";
-constexpr const char* kHblDir = "sdmc:/switch/SwitchU/bin/hbl";
+constexpr const char* kHblAppletDir = "sdmc:/switch/CardsNX/bin/hbl-applet";
+constexpr const char* kHblDir = "sdmc:/switch/CardsNX/bin/hbl";
 constexpr const char* kHblNsp = "sdmc:/atmosphere/hbl.nsp";
 }
 
@@ -558,9 +558,9 @@ static bool startHomebrew(uint64_t hostTitleId, AccountUid uid,
     std::error_code ec;
     // A fresh session: the Loader ends the process when it's started again in the
     // one it recorded here (the homebrew was closed). See projects/loader.
-    std::filesystem::remove("sdmc:/config/SwitchU/hbl_chained.txt", ec);
+    std::filesystem::remove("sdmc:/config/CardsNX/hbl_chained.txt", ec);
     // Tells the daemon whether an applet fallback is allowed.
-    constexpr const char* kApplicationOnly = "sdmc:/config/SwitchU/homebrew_application_only";
+    constexpr const char* kApplicationOnly = "sdmc:/config/CardsNX/homebrew_application_only";
     if (applicationOnly) {
         if (FILE* f = std::fopen(kApplicationOnly, "w")) std::fclose(f);
     } else {
@@ -569,7 +569,7 @@ static bool startHomebrew(uint64_t hostTitleId, AccountUid uid,
     // Settings > HomeNX "Sphaira as an application" off. No game to borrow
     // (hostTitleId 0): the daemon finds one itself.
     const bool appletOnly = mode == AppletLauncher::NroMode::Applet || (!applicationOnly
-        && std::filesystem::exists("sdmc:/switch/SwitchU/homebrew_applet_mode", ec));
+        && std::filesystem::exists("sdmc:/switch/CardsNX/homebrew_applet_mode", ec));
     if (!appletOnly && std::filesystem::exists(std::string(kHblDir) + "/main", ec)) {
         const Result rc = switchu::menu::smi_cmd::launchHomebrewApp(uid, hostTitleId);
         DebugLog::log("[launcher] homebrew as application via %016lX rc=0x%X", hostTitleId, rc);
@@ -720,12 +720,12 @@ bool AppletLauncher::prepareHbl() { return false; }
 // HomeNX.nro carries Sphaira in its romfs; copy it to the SD once (an .nro
 // has to be a real file for hbloader), then use the user's own as a fallback.
 bool AppletLauncher::launchSphaira(uint64_t, AccountUid) {
-    const char* bundled = "sdmc:/switch/SwitchU/bin/sphaira.nro";
+    const char* bundled = "sdmc:/switch/CardsNX/bin/sphaira.nro";
     std::error_code ec;
     if (std::filesystem::exists("romfs:/bin/sphaira.nro", ec)
         && (!std::filesystem::exists(bundled, ec)
             || std::filesystem::file_size(bundled, ec) != std::filesystem::file_size("romfs:/bin/sphaira.nro", ec))) {
-        std::filesystem::create_directories("sdmc:/switch/SwitchU/bin", ec);
+        std::filesystem::create_directories("sdmc:/switch/CardsNX/bin", ec);
         std::filesystem::copy_file("romfs:/bin/sphaira.nro", bundled,
                                    std::filesystem::copy_options::overwrite_existing, ec);
     }

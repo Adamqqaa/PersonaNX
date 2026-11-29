@@ -55,8 +55,8 @@ ArtworkReadStats takeArtworkReadStats() {
 }
 namespace {
 
-constexpr const char* kCacheDir = "sdmc:/config/SwitchU/cards";
-constexpr const char* kSettings = "sdmc:/config/SwitchU/settings.json";
+constexpr const char* kCacheDir = "sdmc:/config/CardsNX/cards";
+constexpr const char* kSettings = "sdmc:/config/CardsNX/home.json";
 constexpr const char* kSteamGridDb = "https://www.steamgriddb.com/api/v2";
 constexpr const char* kNextendo = "https://nextendo.network";
 
@@ -506,7 +506,7 @@ bool playTotals(AccountUidLike user, std::map<std::uint64_t, PlayTotal>& out, co
     // Asleep isn't play (pdm counts it): the spans the daemon writes in sleep.log come off.
     std::vector<std::pair<std::uint64_t, std::uint64_t>> slept;
     {
-        std::ifstream in("sdmc:/config/SwitchU/sleep.log");
+        std::ifstream in("sdmc:/config/CardsNX/sleep.log");
         char what = 0;
         unsigned long long at = 0, from = 0;
         while (in >> what >> at) {
@@ -900,7 +900,7 @@ std::string systemIconPath(const std::string& action) {
     for (const auto& [a, file] : kHomeNX)
         if (action == a)
 #ifdef SWITCHU_MENU
-            return std::string("sdmc:/switch/SwitchU/icons/") + file + ".png";
+            return std::string("sdmc:/switch/CardsNX/icons/") + file + ".png";
 #else
             return std::string("romfs:/icons/hx/") + file + ".png"; // copied from HomeNX's at build
 #endif
@@ -1130,10 +1130,10 @@ std::string makeBugReport(const std::string& info) {
         std::string data(static_cast<size_t>(std::min(size, most)), '\0');
         if (in.read(data.data(), static_cast<std::streamsize>(data.size()))) files.emplace_back(name, std::move(data));
     };
-    for (const char* log : {"daemon", "menu"}) add(std::string("sdmc:/config/SwitchU/") + log + ".log", std::string(log) + ".log");
+    for (const char* log : {"daemon", "menu"}) add(std::string("sdmc:/config/CardsNX/") + log + ".log", std::string(log) + ".log");
     for (const char* log : {"start", "perf", "perf.old", "net"})
         add(std::string("sdmc:/config/CardsNX/") + log + ".log", std::string("cardsnx-") + log + ".log");
-    add("sdmc:/config/SwitchU/sleep.log", "sleep.log");
+    add("sdmc:/config/CardsNX/sleep.log", "sleep.log");
     for (const std::string& p : newestFiles("sdmc:/atmosphere/crash_reports", 4))
         add(p, "crash_reports/" + std::filesystem::path(p).filename().string());
     for (const std::string& p : newestFiles("sdmc:/atmosphere/fatal_errors", 3))

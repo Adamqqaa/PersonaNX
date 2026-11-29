@@ -200,7 +200,7 @@ jobs:
       - name: Package install layout
         run: |
           xmake install -o dist/frontend --root
-          test -s dist/frontend/switch/SwitchU/bin/LICENSE.switube
+          test -s dist/frontend/switch/CardsNX/bin/LICENSE.switube
           test ! -e dist/frontend/atmosphere/contents/4200000000484D58
           test -s dist/frontend/switch/.overlays/homenx-music.ovl
           test ! -e dist/frontend/atmosphere/contents/4200000000484D59/flags/boot2.flag
@@ -209,31 +209,31 @@ jobs:
           test -d dist/frontend/atmosphere
           test -d dist/frontend/switch
           # The Loader lives in HomeNX's own folder so every updater installs it.
-          mkdir -p dist/frontend/switch/SwitchU/bin
-          cp build/cross/aarch64/release/HomeNX-Loader.nro dist/frontend/switch/SwitchU/bin/homenx-loader.nro
-          cp romfs/bin/sphaira.nro dist/frontend/switch/SwitchU/bin/sphaira.nro
+          mkdir -p dist/frontend/switch/CardsNX/bin
+          cp build/cross/aarch64/release/HomeNX-Loader.nro dist/frontend/switch/CardsNX/bin/homenx-loader.nro
+          cp romfs/bin/sphaira.nro dist/frontend/switch/CardsNX/bin/sphaira.nro
           # (Achievements are off for now, 2026-11-14: their overlay and packs aren't shipped.)
           # NXToggle ships inside HomeNX's folder and the menu copies it into
           # switch/NXToggle/ (a running Toggle can't replace its own .nro).
-          mv dist/frontend/switch/NXToggle/NXToggle.nro dist/frontend/switch/SwitchU/bin/homenx-toggle.nro
+          mv dist/frontend/switch/NXToggle/NXToggle.nro dist/frontend/switch/CardsNX/bin/homenx-toggle.nro
           # The Homebrew Manager too: the menu copies it into switch/Homebrew-Manager/.
-          mv "dist/frontend/switch/Homebrew Manager/Homebrew Manager.nro" dist/frontend/switch/SwitchU/bin/homebrew-manager.nro
+          mv "dist/frontend/switch/Homebrew Manager/Homebrew Manager.nro" dist/frontend/switch/CardsNX/bin/homebrew-manager.nro
           # CardsNX (the card-row HOME screen) too: switch/CardsNX/.
-          mv dist/frontend/switch/CardsNX/CardsNX.nro dist/frontend/switch/SwitchU/bin/cardsnx.nro
+          mv dist/frontend/switch/CardsNX/CardsNX.nro dist/frontend/switch/CardsNX/bin/cardsnx.nro
           rm -rf dist/frontend/switch/NXToggle dist/frontend/switch/HomeNX-Loader "dist/frontend/switch/Homebrew Manager" dist/frontend/switch/CardsNX
           # CardsNX as HOME (NXToggle > Home screen): its fonts, icons, certificate
           # and GameTDB index, where the menu looks for them.
-          mkdir -p dist/frontend/switch/SwitchU/cards
-          cp -r build/cards-romfs/. dist/frontend/switch/SwitchU/cards/
+          mkdir -p dist/frontend/switch/CardsNX/cards
+          cp -r build/cards-romfs/. dist/frontend/switch/CardsNX/cards/
           # HomeNX Toggle reads this to know which frontend build is installed.
-          echo "build $HOMENX_BUILD" > dist/frontend/switch/SwitchU/homenx-build.txt
+          echo "build $HOMENX_BUILD" > dist/frontend/switch/CardsNX/homenx-build.txt
           mkdir -p out
           # HomeNX-full.zip: everything, for a fresh install. HomeNX-frontend.zip is
           # what the on-console updaters download: the same minus the parts that
           # never change between builds (menu music, eSpeak voices, the pinned
           # Sphaira), 13 MB instead of 50 MB. An existing install keeps those.
           cd dist/frontend && zip -r "$GITHUB_WORKSPACE/out/HomeNX-full.zip" atmosphere switch
-          zip -r "$GITHUB_WORKSPACE/out/HomeNX-frontend.zip" atmosphere switch             -x 'switch/SwitchU/sounds/*' 'switch/SwitchU/espeak-ng-data/*' 'switch/SwitchU/bin/sphaira.nro'
+          zip -r "$GITHUB_WORKSPACE/out/HomeNX-frontend.zip" atmosphere switch             -x 'switch/CardsNX/sounds/*' 'switch/CardsNX/espeak-ng-data/*' 'switch/CardsNX/bin/sphaira.nro'
 
       - uses: actions/upload-artifact@v4
         with:

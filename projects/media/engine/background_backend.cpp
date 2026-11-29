@@ -19,8 +19,8 @@ namespace {
 
 constexpr auto PollInterval = std::chrono::milliseconds(50);
 constexpr auto SnapshotInterval = std::chrono::milliseconds(250);
-constexpr const char* ArtworkUrlFile = "/config/SwitchU/media/current-artwork-url";
-constexpr const char* ArtworkUrlTemporary = "/config/SwitchU/media/current-artwork-url.tmp";
+constexpr const char* ArtworkUrlFile = "/config/CardsNX/media/current-artwork-url";
+constexpr const char* ArtworkUrlTemporary = "/config/CardsNX/media/current-artwork-url.tmp";
 constexpr size_t MaxBrowseItems = 32;
 
 alignas(0x1000) static uint8_t s_workerStack[0x20000];  // 128 KiB static stack in BSS

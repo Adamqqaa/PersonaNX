@@ -187,7 +187,7 @@ target("SwitchU")
     add_files("projects/manager/src/ReleaseUpdater.cpp")
     add_includedirs("projects/manager/src", {public = false})
     -- CardsNX as HOME (NXToggle > Home screen): its screen, built in; its files
-    -- (fonts, icons, the GameTDB index) ship in switch/SwitchU/cards/.
+    -- (fonts, icons, the GameTDB index) ship in switch/CardsNX/cards/.
     add_files("projects/cards/src/Audio.cpp", "projects/cards/src/CardsActivity.cpp", "projects/cards/src/Library.cpp",
               "projects/cards/src/GameCard.cpp", "projects/cards/src/Mtp.cpp", "projects/cards/src/Switube.cpp",
               "projects/cards/src/VideoPlayer.cpp")
@@ -301,8 +301,8 @@ target("SwitchU")
         set_values("switch.json",    "projects/menu/menu.json")
         set_values("switch.format",  "nsp")
         set_values("switch.install_contents", false)
-        set_values("switch.assets_dir", "SwitchU")
-        set_values("switch.raw_exefs_dir", "switch/SwitchU/bin/menu")
+        set_values("switch.assets_dir", "CardsNX")
+        set_values("switch.raw_exefs_dir", "switch/CardsNX/bin/menu")
     end
 target_end()
 
@@ -358,7 +358,7 @@ target("SwitchU-Manager")
 target_end()
 
 -- Homebrew Manager: the .nro apps on the SD card, updated (GitHub releases, HB
--- App Store), opened or deleted. The frontend ships it in switch/SwitchU/bin;
+-- App Store), opened or deleted. The frontend ships it in switch/CardsNX/bin;
 -- HOME copies it out.
 target("Homebrew-Manager")
     set_kind("binary")
@@ -406,7 +406,7 @@ target("Homebrew-Manager")
 target_end()
 
 -- CardsNX: a HOME screen with box-art cards (projects/cards), released on its
--- own (release "cardsnx"). The frontend also ships it in switch/SwitchU/bin;
+-- own (release "cardsnx"). The frontend also ships it in switch/CardsNX/bin;
 -- HOME copies it out.
 target("CardsNX")
     set_kind("binary")
@@ -459,7 +459,7 @@ target("CardsNX")
         os.mkdir(path.join(romfs_dir, "certs"))
         os.cp(path.join(os.projectdir(), "projects/cards/romfs/certs/*.pem"), path.join(romfs_dir, "certs"))
         os.cp(path.join(os.projectdir(), "projects/cards/romfs/lang.tsv"), romfs_dir)
-        -- The Nintendo page shows HomeNX's own icons (as HOME, from switch/SwitchU/icons).
+        -- The Nintendo page shows HomeNX's own icons (as HOME, from switch/CardsNX/icons).
         os.mkdir(path.join(romfs_dir, "icons/hx"))
         for _, name in ipairs({"news", "eshop", "controller", "mii_editor", "friends", "settings"}) do
             os.cp(path.join(os.projectdir(), "romfs/icons/" .. name .. ".png"), path.join(romfs_dir, "icons/hx"))
@@ -524,7 +524,7 @@ target("switchu-daemon")
     add_ldflags("-Wl,--wrap=memalign", {force = true})
 
     after_install(function (target)
-        local dest = path.join(target:installdir(), "switch", "SwitchU", "bin")
+        local dest = path.join(target:installdir(), "switch", "CardsNX", "bin")
         os.mkdir(dest)
         os.cp(path.join(os.projectdir(), "projects/media/LICENSE.switube"), dest)
     end)

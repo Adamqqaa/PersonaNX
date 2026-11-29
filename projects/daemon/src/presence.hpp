@@ -1,6 +1,6 @@
 #pragma once
 // Discord: "Playing <game>" on your profile, with the game's icon and how long, while a game runs.
-// CardsNX's Settings > Internet turns it on (sdmc:/config/SwitchU/presence.json). HOME's own Discord
+// CardsNX's Settings > Internet turns it on (sdmc:/config/CardsNX/presence.json). HOME's own Discord
 // connection stops during games, so this one lives here, in the daemon, which keeps running: it signs
 // in with the HomeNX Discord account when a game starts and signs out when it closes, and Discord then
 // takes the status away. It keeps nothing it doesn't need: the first message (megabytes for an
@@ -53,7 +53,7 @@ struct Config {
 };
 
 inline void plog(const char* fmt, ...) {
-    constexpr const char* kPath = "sdmc:/config/SwitchU/presence.log";
+    constexpr const char* kPath = "sdmc:/config/CardsNX/presence.log";
     FILE* f = std::fopen(kPath, "a");
     if (!f) return;
     std::fseek(f, 0, SEEK_END);
@@ -74,7 +74,7 @@ inline void plog(const char* fmt, ...) {
 inline Config readConfig() {
     Config c;
     try {
-        std::ifstream f("sdmc:/config/SwitchU/presence.json");
+        std::ifstream f("sdmc:/config/CardsNX/presence.json");
         if (f) {
             const auto j = nlohmann::json::parse(f, nullptr, false);
             if (j.is_object()) {
@@ -83,7 +83,7 @@ inline Config readConfig() {
             }
         }
         if (c.appId.empty()) c.appId = kAppId;
-        std::ifstream d("sdmc:/config/SwitchU/discord.json"); // (the HomeNX Discord sign-in)
+        std::ifstream d("sdmc:/config/CardsNX/discord.json"); // (the HomeNX Discord sign-in)
         if (d) {
             const auto j = nlohmann::json::parse(d, nullptr, false);
             if (j.is_object() && j.contains("accounts") && j["accounts"].is_array()) {
@@ -452,7 +452,7 @@ inline std::string gameIcon(const Config& cfg, u64 tid) {
 // Homebrew: the .nro HomeNX's loader handed over to (hbl_now.txt). It runs inside a borrowed
 // game, so without this the status named that game. Older than the game: from before, not this.
 inline std::string homebrewNow(long long gameStartSec) {
-    constexpr const char* kNow = "sdmc:/config/SwitchU/hbl_now.txt";
+    constexpr const char* kNow = "sdmc:/config/CardsNX/hbl_now.txt";
     struct stat st;
     if (stat(kNow, &st) != 0 || static_cast<long long>(st.st_mtime) + 10 < gameStartSec) return {};
     FILE* f = std::fopen(kNow, "r");

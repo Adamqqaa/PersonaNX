@@ -16,7 +16,7 @@ services and mount the SD card. Existing FileLog and DebugLog sinks batch output
 and CardsNX already monitors nxui's phase markers after reaching its activity.
 The resolution probe and CardsNX startup fallback cover specific failure paths.
 HomeNX settings use the existing Settings activity and SD-backed JSON with backup
-and legacy fallbacks under config/SwitchU.
+and legacy fallbacks under config/CardsNX.
 
 A prior applet-pool problem motivated the current heap ladder. The new report does
 not establish a cause. Early service initialization, daemon-to-menu launch, GPU
@@ -25,7 +25,7 @@ submission, activity creation and input dispatch are independently observable st
 ## After a black screen
 
 Power off and mount the SD card on a computer. Copy
-`config/SwitchU/diagnostic-menu.log` and `diagnostic-daemon.log` and their
+`config/CardsNX/diagnostic-menu.log` and `diagnostic-daemon.log` and their
 `.old` files before additional boot attempts. Run
 `python3 tools/export_boot_diagnostics.py /path/to/sd > homenx-report.txt`.
 The export reads only the dedicated diagnostic files and Atmosphère boot-flag
@@ -49,7 +49,7 @@ dispatch records, or `4` for TRACE. The default threshold is 5000 ms
 
 ## Recovery without HOME
 
-1. With the console off, create an empty `config/SwitchU/recovery.flag` on the SD
+1. With the console off, create an empty `config/CardsNX/recovery.flag` on the SD
    card and boot Atmosphère. HOME uses default app settings without writing
    the settings JSON, skips the lock screen, CardsNX selection, the
    1080p preference and pending boot housekeeping, and disables Discord in HOME.
@@ -63,7 +63,7 @@ dispatch records, or `4` for TRACE. The default threshold is 5000 ms
 3. To restore the previous settings, delete only `recovery.flag` and reboot.
    To reset an invalid settings file instead, back up and move
    `settings.json`, `settings.json.bak`, `config.json` and `config.json.bak`
-   out of `config/SwitchU` with the console powered off. Keep the logs.
+   out of `config/CardsNX` with the console powered off. Keep the logs.
 
 ## Sysmodule profiles
 

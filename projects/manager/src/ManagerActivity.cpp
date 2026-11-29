@@ -134,7 +134,7 @@ std::string tr(const char* key, const char* fallback) {
 }
 
 // HOME's look, read by the menu when it starts: "cards" = CardsNX's card row.
-constexpr const char* kHomeStyle = "sdmc:/config/SwitchU/frontend.txt";
+constexpr const char* kHomeStyle = "sdmc:/config/CardsNX/frontend.txt";
 
 // CardsNX is HOME (the menu reads this when it starts): written when it's turned on or installed.
 void useCardsAsHome() {
@@ -145,7 +145,7 @@ void useCardsAsHome() {
     }
     if (line.rfind("cards", 0) == 0) return;
     std::error_code ec;
-    std::filesystem::create_directories("sdmc:/config/SwitchU", ec);
+    std::filesystem::create_directories("sdmc:/config/CardsNX", ec);
     std::ofstream out(kHomeStyle, std::ios::trunc);
     out << "cards\n";
 }
@@ -864,7 +864,7 @@ void ManagerActivity::onUpdate(float dt) {
     syncUpdater();
     if (!m_autoUpdateChecked && !m_loading) {
         m_autoUpdateChecked = true;
-        if (std::remove("sdmc:/config/SwitchU/update/autostart") == 0) {
+        if (std::remove("sdmc:/config/CardsNX/update/autostart") == 0) {
             m_autoInstall = true;
             startUpdateCheck();
         }

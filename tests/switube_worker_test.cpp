@@ -14,7 +14,7 @@ template <class F> void eventually(F test) {
 
 int main() {
     namespace fake = switube_fake;
-    std::filesystem::create_directories("sdmc:/config/SwitchU/media");
+    std::filesystem::create_directories("sdmc:/config/CardsNX/media");
     Switube player;
     player.start();
     std::this_thread::sleep_for(50ms);

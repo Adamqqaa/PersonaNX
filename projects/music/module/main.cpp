@@ -137,7 +137,7 @@ class Music {
         networkReady = true;
     }
 
-    static constexpr const char* playlistDir = "sdmc:/config/SwitchU/media/playlists";
+    static constexpr const char* playlistDir = "sdmc:/config/CardsNX/media/playlists";
     bool listingPlaylists = false;
     std::string pageTitle;
     size_t offset = 0;

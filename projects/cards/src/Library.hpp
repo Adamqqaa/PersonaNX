@@ -11,11 +11,11 @@
 namespace cards {
 
 // HOME started CardsNX this many times without it running a moment (see menu/src/main.cpp).
-inline constexpr const char* kCardsStarting = "sdmc:/config/SwitchU/cards_starting";
+inline constexpr const char* kCardsStarting = "sdmc:/config/CardsNX/cards_starting";
 // After a start that crashed, a safe one: no music, nothing online, plain glass, English, no
 // .nro scan, so what breaks on some consoles can't stop HOME. The file keeps the rest of this
 // boot's starts safe too (one crash each time back from a game would be worse).
-inline constexpr const char* kCardsSafe = "sdmc:/config/SwitchU/cards_safe";
+inline constexpr const char* kCardsSafe = "sdmc:/config/CardsNX/cards_safe";
 inline bool g_safeStart = false;
 // config/CardsNX/start.log: how far a start got, written at once (a crash loses what
 // perf.log still has in memory). Only at a console start and after a crash.
@@ -26,7 +26,7 @@ void startLogEnd();
 // Where CardsNX's own files are (fonts/, icons/, certs/, gametdb.tsv): its
 // romfs as an .nro; HomeNX's install as HOME's frontend.
 #ifdef SWITCHU_MENU
-inline constexpr const char* kAssets = "sdmc:/switch/SwitchU/cards/";
+inline constexpr const char* kAssets = "sdmc:/switch/CardsNX/cards/";
 #else
 inline constexpr const char* kAssets = "romfs:/";
 #endif
@@ -72,7 +72,7 @@ inline Game forLookup(Game g) {
 }
 
 // Installed games in the system's order, names and versions from HOME's cache
-// (sdmc:/config/SwitchU/control_cache) or the system, with play time from pdm.
+// (sdmc:/config/CardsNX/control_cache) or the system, with play time from pdm.
 std::vector<Game> listGames();
 enum class GameCardStatus { Checking, Absent, Ready, Error };
 struct GameCardState {
@@ -135,7 +135,7 @@ std::string systemIconPath(const std::string& action);
 // Saves `url` to `path` (made through a .part file); false if it didn't arrive.
 bool download(const std::string& url, const std::string& path);
 
-// Pictures, from the SD card cache (sdmc:/config/SwitchU/cards) or downloaded:
+// Pictures, from the SD card cache (sdmc:/config/CardsNX/cards) or downloaded:
 // the card's box art (SteamGridDB 600x900 with a key, else GameTDB's box cover
 // matched by name, else the eShop banner from nlib.cc) and the background
 // (SteamGridDB hero or the banner).

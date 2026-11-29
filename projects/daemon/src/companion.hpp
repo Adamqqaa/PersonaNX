@@ -1,10 +1,10 @@
 #pragma once
 // The companion web app (homenx.pages.dev/app): this Switch's side. With CardsNX's Settings >
-// Internet > Companion app on (config/SwitchU/companion.json: {"enabled":true,"key":"<32 hex>"}),
+// Internet > Companion app on (config/CardsNX/companion.json: {"enabled":true,"key":"<32 hex>"}),
 // it stays connected to the relay (the homenx-companion worker, in the room the key names) and sends
 // what's playing, the battery and today's play time, and each new screenshot. The web app asks for
 // the rest ({"cmd":...}): games, launch (main.cpp hands it to the menu), album, profile, friends,
-// achievements, settings and set (CardsNX takes config/SwitchU/companion_set.json). Pictures go as
+// achievements, settings and set (CardsNX takes config/CardsNX/companion_set.json). Pictures go as
 // base64 parts ({"type":"pic"}). It uses the Discord status's network pieces (presence.hpp): the
 // newlib heap, the small WebSocket client, the shared network start.
 #include "achievements_watch.hpp"
@@ -20,7 +20,7 @@ namespace detail {
 using namespace switchu::daemon::presence::detail;
 
 inline constexpr const char* kRelayHost = "homenx-companion.4demsher.workers.dev";
-inline constexpr const char* kPhoneSettings = "sdmc:/config/SwitchU/companion_set.json";
+inline constexpr const char* kPhoneSettings = "sdmc:/config/CardsNX/companion_set.json";
 inline constexpr const char* kCardsSettings = "sdmc:/config/CardsNX/settings.json";
 inline Thread g_thread;
 inline std::atomic<bool> g_run{false};
@@ -36,7 +36,7 @@ struct Cfg {
 inline Cfg readCfg() {
     Cfg c;
     try {
-        std::ifstream f("sdmc:/config/SwitchU/companion.json");
+        std::ifstream f("sdmc:/config/CardsNX/companion.json");
         if (!f) return c;
         const auto j = nlohmann::json::parse(f, nullptr, false);
         if (!j.is_object()) return c;
@@ -355,7 +355,7 @@ inline void sendFriends(Gateway& gw, const std::vector<std::string>& have) {
     friendsExit();
 }
 
-// ---- Achievements: what HomeNX has awarded (config/SwitchU/achievements.txt) and what's left.
+// ---- Achievements: what HomeNX has awarded (config/CardsNX/achievements.txt) and what's left.
 inline std::string achievementsJson() {
     namespace ach = switchu::achievements;
     const ach::Earned e = ach::load();

@@ -181,8 +181,8 @@ extern "C" void __appInit(void) {
     }
 
     if (R_SUCCEEDED(rc))
-        diag::start("sdmc:/config/SwitchU/diagnostic-daemon.log",
-                    "sdmc:/config/SwitchU/diagnostic-daemon.old");
+        diag::start("sdmc:/config/CardsNX/diagnostic-daemon.log",
+                    "sdmc:/config/CardsNX/diagnostic-daemon.old");
     switchu::FileLog::open("daemon");
     switchu::FileLog::log("[daemon] __appInit complete (sd mount: 0x%X)", rc);
     switchu::FileLog::log("[daemon] services time=%d setsys=%d set=%d ns=%d ldr=%d account=%d nssu=%d avm=%d psm=%d hid=%d",
@@ -271,9 +271,9 @@ static uint64_t g_catalogHoldNs = 0;
 static constexpr uint64_t kCatalogHoldAfterHomeNs = 6'000'000'000ULL;
 static constexpr uint64_t kCatalogHoldAfterMenuLaunchNs = 3'000'000'000ULL;
 static constexpr uint64_t kCatalogHoldAfterMenuReadyNs = 200'000'000ULL;
-static constexpr const char* kAppCatalogPath = "sdmc:/config/SwitchU/applist.bin";
-static constexpr const char* kAppCatalogTmpPath = "sdmc:/config/SwitchU/applist.tmp";
-static constexpr const char* kAppCatalogBackupPath = "sdmc:/config/SwitchU/applist.bak";
+static constexpr const char* kAppCatalogPath = "sdmc:/config/CardsNX/applist.bin";
+static constexpr const char* kAppCatalogTmpPath = "sdmc:/config/CardsNX/applist.tmp";
+static constexpr const char* kAppCatalogBackupPath = "sdmc:/config/CardsNX/applist.bak";
 static std::mutex g_controlCacheQueueMutex;
 static std::vector<uint64_t> g_controlCacheQueue;
 static std::atomic<bool> g_controlCacheRefreshPending{false};
@@ -447,7 +447,7 @@ static bool writeAppCatalogFile() {
     std::error_code fsEc;
     std::filesystem::create_directory("sdmc:/config", fsEc);
     fsEc.clear();
-    std::filesystem::create_directory("sdmc:/config/SwitchU", fsEc);
+    std::filesystem::create_directory("sdmc:/config/CardsNX", fsEc);
 
     std::ofstream f(kAppCatalogTmpPath, std::ios::binary | std::ios::trunc);
     if (!f.is_open()) {
@@ -943,13 +943,13 @@ static void stopHomebrewPlayClock() {
 
 static std::string requestedHomebrewPath() {
     std::string target;
-    std::getline(std::ifstream("sdmc:/config/SwitchU/hbl_next.txt"), target);
+    std::getline(std::ifstream("sdmc:/config/CardsNX/hbl_next.txt"), target);
     if (target == "hbmenu") {
         target = "sdmc:/hbmenu.nro";
     } else if (target == "sphaira") {
         std::string configuredPath;
-        std::getline(std::ifstream("sdmc:/config/SwitchU/sphaira_path.txt"), configuredPath);
-        for (const std::string& path : {std::string("sdmc:/switch/SwitchU/bin/sphaira.nro"),
+        std::getline(std::ifstream("sdmc:/config/CardsNX/sphaira_path.txt"), configuredPath);
+        for (const std::string& path : {std::string("sdmc:/switch/CardsNX/bin/sphaira.nro"),
                                        configuredPath, std::string("sdmc:/switch/sphaira/sphaira.nro"),
                                        std::string("sdmc:/switch/sphaira.nro")}) {
             std::error_code ec;
@@ -990,9 +990,9 @@ static Result launchPendingHomeMenu() {
     if (g_homebrewHostTitleId && mode == smi::MenuStartMode::MainMenu) {
         std::error_code closeEc;
         std::string frontend;
-        std::getline(std::ifstream("sdmc:/config/SwitchU/frontend.txt"), frontend);
+        std::getline(std::ifstream("sdmc:/config/CardsNX/frontend.txt"), frontend);
         if (frontend.rfind("cards", 0) != 0
-            || std::filesystem::exists("sdmc:/config/SwitchU/homebrew_close_on_home", closeEc))
+            || std::filesystem::exists("sdmc:/config/CardsNX/homebrew_close_on_home", closeEc))
         {
             diag::begin("APP", "Close homebrew host on HOME BEGIN");
             const bool closed = closeHomebrewApp("home");
@@ -1091,7 +1091,7 @@ static void noteSleep(char what) {
     switchu::timebudget::FullScope time;
     u64 now = 0;
     if (R_FAILED(timeGetCurrentTime(TimeType_UserSystemClock, &now)) || now == 0) return;
-    constexpr const char* kPath = "sdmc:/config/SwitchU/sleep.log";
+    constexpr const char* kPath = "sdmc:/config/CardsNX/sleep.log";
     std::error_code ec;
     const auto size = std::filesystem::file_size(kPath, ec);
     if (!ec && size > 64 * 1024) std::filesystem::remove(kPath, ec); // (years of sleeps; only recent ones matter much)
@@ -1535,7 +1535,7 @@ static uint64_t g_homebrewLaunchedAt = 0;
 // Settings > HomeNX "Sphaira as an application" off (it writes "settings" in it):
 // the menu uses the Album. Older builds wrote it themselves after one failed
 // launch, which turned application mode off for good; those are cleared at boot.
-static constexpr const char* kHomebrewAppletFlag = "sdmc:/switch/SwitchU/homebrew_applet_mode";
+static constexpr const char* kHomebrewAppletFlag = "sdmc:/switch/CardsNX/homebrew_applet_mode";
 
 static void clearAutoAppletFlag() {
     std::FILE* f = std::fopen(kHomebrewAppletFlag, "r");
@@ -1551,7 +1551,7 @@ static void clearAutoAppletFlag() {
 
 // The menu sets this for homebrew that must run as an application (Nextendo):
 // if that fails, back to HOME, never the Album (applet mode).
-static constexpr const char* kApplicationOnlyFlag = "sdmc:/config/SwitchU/homebrew_application_only";
+static constexpr const char* kApplicationOnlyFlag = "sdmc:/config/CardsNX/homebrew_application_only";
 
 static void fallBackToHomebrewApplet(const char* why) {
     if (std::remove(kApplicationOnlyFlag) == 0) {
@@ -2167,7 +2167,7 @@ static void logHomebrewHandoff(const char* stage, Result rc) {
     if (std::strcmp(stage, "menu released") == 0) {
         life::Record records[life::Manager::Capacity];
         const auto count = lifecycle.copyHistory(records, life::Manager::Capacity);
-        if (FILE* history = std::fopen("sdmc:/config/SwitchU/lifecycle-launch.log", "w")) {
+        if (FILE* history = std::fopen("sdmc:/config/CardsNX/lifecycle-launch.log", "w")) {
             for (std::size_t i = 0; i < count; ++i) {
                 const auto& entry = records[i];
                 std::fprintf(history, "%llu event=%u component=%u state=%u rc=0x%X\n",
@@ -2178,7 +2178,7 @@ static void logHomebrewHandoff(const char* stage, Result rc) {
         }
         commitSdCard("homebrew applet handoff");
     }
-    if (FILE* file = std::fopen("sdmc:/config/SwitchU/homebrew-applet.log", "a")) {
+    if (FILE* file = std::fopen("sdmc:/config/CardsNX/homebrew-applet.log", "a")) {
         std::fprintf(file, "%llu %s game=%016llX foreground=%d rc=0x%X\n",
             (unsigned long long)armGetSystemTick(), stage,
             (unsigned long long)daemon::app::suspendedTitleId(), g_systemHasForeground, rc);
@@ -2353,9 +2353,9 @@ struct LaunchResourceProfile {
 };
 
 namespace switchu::daemon::resources {
-static LaunchResourceProfile home{"HOME", "sdmc:/config/SwitchU/home-resources.conf", 2,
-                                  "sdmc:/config/SwitchU/home-suspend.conf"};
-static LaunchResourceProfile application{"application", "sdmc:/config/SwitchU/application-resources.conf", 1};
+static LaunchResourceProfile home{"HOME", "sdmc:/config/CardsNX/home-resources.conf", 2,
+                                  "sdmc:/config/CardsNX/home-suspend.conf"};
+static LaunchResourceProfile application{"application", "sdmc:/config/CardsNX/application-resources.conf", 1};
 static bool homePrepared = false;
 static Result homeResult = 0;
 
@@ -2435,7 +2435,7 @@ static bool handleAction(daemon::SystemAction& action) {
             if (g_homebrewHostTitleId) closeHomebrewApp("replace");
             Result rc = MAKERESULT(Module_Libnx, LibnxError_NotFound);
             auto tryHost = [&](uint64_t host) {
-                rc = daemon::registerExternalContent(host, "/switch/SwitchU/bin/hbl");
+                rc = daemon::registerExternalContent(host, "/switch/CardsNX/bin/hbl");
                 if (R_SUCCEEDED(rc)) {
                     beginHomebrewPlaySession();
                     g_homebrewHostTitleId = host;
@@ -2523,11 +2523,11 @@ static bool handleAction(daemon::SystemAction& action) {
             logHomebrewHandoff("menu released", 0);
             // AM's launchable event is authoritative even when the foreground
             // notification was consumed while the previous menu holder exited.
-            LaunchResourceProfile profile{"applet", "sdmc:/config/SwitchU/applet-resources.conf", 2};
+            LaunchResourceProfile profile{"applet", "sdmc:/config/CardsNX/applet-resources.conf", 2};
             Result rc = profile.prepare(requestedNroMemory());
             logHomebrewHandoff("resource preparation", rc);
             if (R_SUCCEEDED(rc)) {
-                rc = daemon::registerExternalContent(programId, "/switch/SwitchU/bin/hbl-applet");
+                rc = daemon::registerExternalContent(programId, "/switch/CardsNX/bin/hbl-applet");
                 logHomebrewHandoff("loader registration", rc);
             }
             if (R_SUCCEEDED(rc)) {
@@ -3277,8 +3277,46 @@ static void stopControlCacheWorker() {
     switchu::FileLog::log("[control-cache] thread stopped");
 }
 
+// HomeNX: SwitchU's folders are CardsNX's now (from 2026-11-29). sdmc:/config/SwitchU and
+// sdmc:/switch/SwitchU move over once, item by item, never over something already there (HOME's
+// settings.json is home.json now, beside CardsNX's own). Then the old folders go: what's left in
+// them is this boot's logs and the old copies of what the update brought.
+static bool mergeOldFolder(const std::filesystem::path& from, const std::filesystem::path& to, bool config, int depth) { // false: one didn't move
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories(to, ec);
+    bool ok = true;
+    std::vector<fs::path> items;
+    for (auto it = fs::directory_iterator(from, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) items.push_back(it->path());
+    if (ec) return false; // (couldn't be read: kept as it is)
+    for (const fs::path& item : items) {
+        std::string name = item.filename().string();
+        if (config && depth == 0 && name.rfind("settings.json", 0) == 0) name = "home.json" + name.substr(13); // (and its .bak)
+        const fs::path dest = to / name;
+        if (!fs::exists(dest, ec)) {
+            fs::rename(item, dest, ec);
+            if (ec) ok = false;
+        } else if (fs::is_directory(item, ec) && fs::is_directory(dest, ec)) {
+            ok = depth < 8 && mergeOldFolder(item, dest, config, depth + 1) && ok;
+        }
+    }
+    return ok;
+}
+
+static void moveOldFolders() {
+    std::error_code ec;
+    for (const auto& [from, to] : {std::pair<const char*, const char*>{"sdmc:/config/SwitchU", "sdmc:/config/CardsNX"},
+                                   std::pair<const char*, const char*>{"sdmc:/switch/SwitchU", "sdmc:/switch/CardsNX"}}) {
+        if (!std::filesystem::is_directory(from, ec)) continue;
+        const bool moved = mergeOldFolder(from, to, std::strstr(from, "config") != nullptr, 0);
+        if (moved) std::filesystem::remove_all(from, ec); // (only when nothing failed to move: nothing lost)
+        switchu::FileLog::log("[daemon] moved %s to %s (%s)", from, to, moved && !ec ? "old folder gone" : "old folder kept");
+    }
+}
+
 int main(int argc, char* argv[]) {
     switchu::FileLog::log("[daemon] main() entry");
+    moveOldFolders();
     auto& lifecycle = daemon::lifecycle::manager();
     lifecycle.transition(daemon::lifecycle::Component::Daemon,
         daemon::lifecycle::State::Active, armGetSystemTick());
@@ -3323,7 +3361,7 @@ int main(int argc, char* argv[]) {
 
     // Discord's "Playing" status during games (nothing until CardsNX's setting is on). Its first
     // HTTPS request crashed this process on 2026-11-28: this build logs each curl step to
-    // config/SwitchU/presence.log and keeps symbols (switchu-daemon.elf on the beta release).
+    // config/CardsNX/presence.log and keeps symbols (switchu-daemon.elf on the beta release).
     switchu::daemon::presence::start();
     switchu::daemon::companion::start(); // (the companion web app: nothing until it's paired and on)
 

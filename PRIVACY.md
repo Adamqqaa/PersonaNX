@@ -6,9 +6,9 @@ HomeNX has no servers and no accounts, and it collects nothing. It has no analyt
 
 Everything HomeNX saves is on your console's SD card, readable by anyone who has the card:
 
-- Settings: `config/SwitchU/`, `config/CardsNX/` and `config/HomeNX/`
-- Your Discord sign-in token: `config/SwitchU/discord.json`
-- Your SteamGridDB key: `config/SwitchU/settings.json`
+- Settings: `config/CardsNX/`, `config/CardsNX/` and `config/HomeNX/`
+- Your Discord sign-in token: `config/CardsNX/discord.json`
+- Your SteamGridDB key: `config/CardsNX/home.json`
 - The lock screen password, as a salted hash (never the presses themselves): `config/HomeNX/lock_password`
 - Downloaded game pictures, and the copies "Save every picture" makes
 
@@ -36,9 +36,9 @@ Each of those services has its own privacy policy.
 ## HomeNX Media
 
 CardsNX connects to YouTube Music while browsing, streaming, or downloading. Downloaded
-audio and metadata are stored in `config/SwitchU/media/downloads/`. The background service
+audio and metadata are stored in `config/CardsNX/media/downloads/`. The background service
 plays files from the SD card and uses local IPC. It writes diagnostic logs in
-`config/SwitchU/media/`.
+`config/CardsNX/media/`.
 
 ## The website
 

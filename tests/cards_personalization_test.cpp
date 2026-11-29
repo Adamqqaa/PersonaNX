@@ -19,7 +19,7 @@ int main() {
     assert(mkdtemp(temporary));
     fs::current_path(temporary);
     fs::create_directories("sdmc:/config/CardsNX");
-    fs::create_directories("sdmc:/config/SwitchU");
+    fs::create_directories("sdmc:/config/CardsNX");
 
     // Replacing the provider must not opt old Spotify users into starting a
     // new background service. Only an explicit Switube choice persists it.

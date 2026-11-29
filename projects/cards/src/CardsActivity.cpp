@@ -295,8 +295,8 @@ void drawCover(nxui::Renderer& r, const nxui::Texture* tex, const nxui::Rect& ds
 }
 
 // The companion web app (homenx.pages.dev/app): on or off, and the key of its relay room
-// (config/SwitchU/companion.json; HOME's daemon reads it and connects).
-constexpr const char* kCompanionFile = "sdmc:/config/SwitchU/companion.json";
+// (config/CardsNX/companion.json; HOME's daemon reads it and connects).
+constexpr const char* kCompanionFile = "sdmc:/config/CardsNX/companion.json";
 std::string companionText() {
     std::ifstream f(kCompanionFile);
     return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -324,9 +324,9 @@ std::string setCompanion(bool on) { // (a new key the first time) the key
 }
 
 // The companion app's changes to the settings: HOME's daemon leaves them in
-// config/SwitchU/companion_set.json. Taken into `s` (and saved), then the file goes; true if there were some.
+// config/CardsNX/companion_set.json. Taken into `s` (and saved), then the file goes; true if there were some.
 bool takePhoneSettings(Settings& s) {
-    constexpr const char* kPhone = "sdmc:/config/SwitchU/companion_set.json";
+    constexpr const char* kPhone = "sdmc:/config/CardsNX/companion_set.json";
     const std::string taking = std::string(kPhone) + ".taking"; // (moved first: a change made meanwhile stays for next time)
     if (std::rename(kPhone, taking.c_str()) != 0) return false;
     nlohmann::json j;
@@ -616,7 +616,7 @@ std::string clockText(float seconds) {
 }
 
 #ifdef SWITCHU_MENU
-constexpr const char* kNewsReadPath = "sdmc:/config/SwitchU/news_read.txt"; // shared with HomeNX's HOME
+constexpr const char* kNewsReadPath = "sdmc:/config/CardsNX/news_read.txt"; // shared with HomeNX's HOME
 #endif
 
 } // namespace
@@ -2658,14 +2658,14 @@ void CardsActivity::askCloseFirst(std::uint64_t open, const std::string& title, 
 // The daemon closes homebrew on HOME only while this file is there (Settings >
 // Home > Keep homebrew open is off).
 void CardsActivity::syncPopupsFlag() { // (the daemon's, during a game)
-    constexpr const char* kFlag = "sdmc:/config/SwitchU/no_popups";
+    constexpr const char* kFlag = "sdmc:/config/CardsNX/no_popups";
     std::error_code ec;
     if (m_settings.notificationCards) std::filesystem::remove(kFlag, ec);
     else std::ofstream(kFlag) << "1";
 }
 
 void CardsActivity::syncHomebrewFlag() {
-    constexpr const char* kFlag = "sdmc:/config/SwitchU/homebrew_close_on_home";
+    constexpr const char* kFlag = "sdmc:/config/CardsNX/homebrew_close_on_home";
     std::error_code ec;
     if (m_settings.keepHomebrew) std::filesystem::remove(kFlag, ec);
     else std::ofstream(kFlag) << "1";
@@ -2693,7 +2693,7 @@ void CardsActivity::openNro(const std::string& path, bool applet) {
     if (!applet) m_settings.hbPath = path; // what's open in that game now (runningId)
     if (!applet) m_settings.hbHost = idText(host);
     if (applet) {
-        if (FILE* log = std::fopen("sdmc:/config/SwitchU/homebrew-applet.log", "w")) {
+        if (FILE* log = std::fopen("sdmc:/config/CardsNX/homebrew-applet.log", "w")) {
             std::fprintf(log, "Applet requested for %s\n", path.c_str());
             std::fclose(log);
         }
@@ -2806,7 +2806,7 @@ void CardsActivity::openSocial() {
         m_social->setFrosted(true);
         m_social->setGpu(&app().gpu(), &app().renderer());
         m_social->setTheme(&m_theme);
-        m_social->setIconDir("sdmc:/switch/SwitchU/icons");
+        m_social->setIconDir("sdmc:/switch/CardsNX/icons");
         m_social->setDiscord(&m_discord);
         SocialScreen::Callbacks cb;
         cb.onClosed = [this]() { m_audio.play("hide_modal"); };
@@ -2858,9 +2858,9 @@ void CardsActivity::ensureHxFonts() {
     m_hxFonts = true;
     auto& gpu = app().gpu();
     auto& ren = app().renderer();
-    const std::string dejavu = "sdmc:/switch/SwitchU/fonts/DejaVuSans.ttf";
+    const std::string dejavu = "sdmc:/switch/CardsNX/fonts/DejaVuSans.ttf";
     const std::string chosen = fontchoice::chosen("discord"); // HomeNX Settings > Fonts
-    const std::string path = chosen.empty() ? dejavu : "sdmc:/switch/SwitchU/fonts/" + chosen;
+    const std::string path = chosen.empty() ? dejavu : "sdmc:/switch/CardsNX/fonts/" + chosen;
     if (!m_hxFont.load(gpu, ren, path, 24) || !m_hxSmall.load(gpu, ren, path, 18)) {
         m_hxFont.load(gpu, ren, dejavu, 24);
         m_hxSmall.load(gpu, ren, dejavu, 18);
@@ -2876,7 +2876,7 @@ void CardsActivity::openDiscord() {
         m_discordPanel->setFont(&m_hxFont);
         m_discordPanel->setSmallFont(&m_hxSmall);
         m_discordPanel->setGpu(&app().gpu(), &app().renderer());
-        m_discordPanel->setLogoPath("sdmc:/switch/SwitchU/icons/discord.png");
+        m_discordPanel->setLogoPath("sdmc:/switch/CardsNX/icons/discord.png");
         m_discordPanel->setService(&m_discord);
         DiscordPanel::Callbacks cb;
         cb.onClosed = [this]() { m_audio.play("hide_modal"); };
@@ -2968,7 +2968,7 @@ constexpr const char* kUpdatesPath = "sdmc:/config/CardsNX/updates.json";
 
 // HomeNX's own apps come with HomeNX's updates.
 bool homenxOwn(const std::string& path) {
-    for (const char* own : {"/switch/NXToggle/", "/switch/Homebrew-Manager/", "/switch/CardsNX/", "/switch/SwitchU/",
+    for (const char* own : {"/switch/NXToggle/", "/switch/Homebrew-Manager/", "/switch/CardsNX/", "/switch/CardsNX/",
                             "/switch/HomeNX", "sdmc:/hbmenu.nro"})
         if (path.find(own) != std::string::npos) return true;
     return false;
@@ -3507,7 +3507,7 @@ std::vector<std::string> ownPictures() {
     std::vector<std::string> own;
     std::error_code ec;
     std::filesystem::create_directories("sdmc:/config/CardsNX/backgrounds", ec);
-    for (const char* dir : {"sdmc:/config/CardsNX/backgrounds", "sdmc:/switch/SwitchU/lockscreen"})
+    for (const char* dir : {"sdmc:/config/CardsNX/backgrounds", "sdmc:/switch/CardsNX/lockscreen"})
         for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
             const std::string ext = lower(e.path().extension().string());
             if (e.is_regular_file(ec) && (ext == ".jpg" || ext == ".jpeg" || ext == ".png")) own.push_back(e.path().string());
@@ -6122,10 +6122,10 @@ std::vector<CardsActivity::MenuItem> CardsActivity::powerItems() {
         const char* cards = "sdmc:/switch/CardsNX/CardsNX.nro";
         if (std::filesystem::exists(cards, ec) && AppletLauncher::canRebootToPayload()
             && !AppletLauncher::hekatePayload().empty()) {
-            std::ofstream("sdmc:/config/SwitchU/cardsnx_reboot_hekate") << "1";
+            std::ofstream("sdmc:/config/CardsNX/cardsnx_reboot_hekate") << "1";
             leave(-1, 0.4f, [this, cards]() {
                 if (!m_launcher.launchNro(cards, hostTitleId(), launchUid())) {
-                    std::remove("sdmc:/config/SwitchU/cardsnx_reboot_hekate");
+                    std::remove("sdmc:/config/CardsNX/cardsnx_reboot_hekate");
                     comeBack();
                     say("Hekate didn't start.");
                 }
@@ -7738,15 +7738,15 @@ void CardsActivity::buildSettings() {
 #ifdef SWITCHU_MENU
     { // Read when HOME starts (HomeNX's main.cpp): 1920x1080 when docked.
         std::string want;
-        std::getline(std::ifstream("sdmc:/config/SwitchU/resolution.txt"), want);
+        std::getline(std::ifstream("sdmc:/config/CardsNX/resolution.txt"), want);
         m_tv1080 = want.rfind("1080", 0) == 0;
     }
     look.rows.push_back(choice("TV resolution", [this]() { return std::string(m_tv1080 ? "1080p" : "720p"); },
         [this](int) {
             m_tv1080 = !m_tv1080;
             std::error_code ec;
-            if (m_tv1080) std::ofstream("sdmc:/config/SwitchU/resolution.txt") << "1080";
-            else std::filesystem::remove("sdmc:/config/SwitchU/resolution.txt", ec);
+            if (m_tv1080) std::ofstream("sdmc:/config/CardsNX/resolution.txt") << "1080";
+            else std::filesystem::remove("sdmc:/config/CardsNX/resolution.txt", ec);
             say(m_tv1080 ? "1080p on the TV from the next time HOME opens (handheld stays 720p)."
                          : "720p from the next time HOME opens.");
         }, "Sharper on a TV; 720p is lighter for the console"));
@@ -7944,15 +7944,15 @@ void CardsActivity::buildSettings() {
     // Discord: the game you're playing on your profile (HOME's daemon shows it during games). Hidden
     // while the daemon's side is off (it crashed HOME, 2026-11-28).
     net.rows.push_back(toggle("Show what I'm playing on Discord", []() {
-            std::ifstream f("sdmc:/config/SwitchU/presence.json");
+            std::ifstream f("sdmc:/config/CardsNX/presence.json");
             std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
             return text.find("\"enabled\":true") != std::string::npos;
         }, [this]() {
-            std::ifstream f("sdmc:/config/SwitchU/presence.json");
+            std::ifstream f("sdmc:/config/CardsNX/presence.json");
             std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
             f.close();
             const bool on = text.find("\"enabled\":true") == std::string::npos;
-            std::ofstream("sdmc:/config/SwitchU/presence.json", std::ios::trunc) << (on ? "{\"enabled\":true}\n" : "{\"enabled\":false}\n");
+            std::ofstream("sdmc:/config/CardsNX/presence.json", std::ios::trunc) << (on ? "{\"enabled\":true}\n" : "{\"enabled\":false}\n");
             if (on) say("Your Discord profile shows the game you're playing (with your HomeNX Discord account).");
         }, "The game, its icon and how long, while you play. Discord's rules don't allow it: your account, your risk"));
     // The companion web app: this Switch on your phone (HOME's daemon keeps it connected).
@@ -9284,8 +9284,8 @@ void CardsActivity::runUpdate() {
         say("NXToggle isn't on the SD card yet.");
         return;
     }
-    std::filesystem::create_directories("sdmc:/config/SwitchU/update", ec);
-    std::ofstream("sdmc:/config/SwitchU/update/autostart") << "1";
+    std::filesystem::create_directories("sdmc:/config/CardsNX/update", ec);
+    std::ofstream("sdmc:/config/CardsNX/update/autostart") << "1";
     openNro(kToggle);
 #endif
 }
@@ -9358,7 +9358,7 @@ void CardsActivity::showNewsItem(int index) {
     if (n.unread && !n.id.empty()) {
         n.unread = false;
         std::error_code ec;
-        std::filesystem::create_directories("sdmc:/config/SwitchU", ec);
+        std::filesystem::create_directories("sdmc:/config/CardsNX", ec);
         std::ofstream(kNewsReadPath, std::ios::app) << n.id << '\n';
     }
     if (n.picture && !m_newsPictures.count(index)) {
