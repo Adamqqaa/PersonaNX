@@ -51,8 +51,8 @@ inline bool attach() {
 }
 
 // The phone sends the whole controller each time: the buttons held (HidNpadButton bits; HOME 18,
-// Capture 19, as sys-botbase), and the left stick (-1..1).
-inline void pad(u64 buttons, float x, float y) {
+// Capture 19, as sys-botbase), and the sticks (-1..1).
+inline void pad(u64 buttons, float x, float y, float rx, float ry) {
     if (!attach()) return;
     buttons &= 0xCFFCFULL; // A B X Y, L R ZL ZR, + -, the D-pad, HOME, Capture
     const u64 was = g_state.buttons;
@@ -62,6 +62,8 @@ inline void pad(u64 buttons, float x, float y) {
     g_state.buttons = buttons;
     g_state.analog_stick_l.x = static_cast<s32>(std::clamp(x, -1.f, 1.f) * 32767.f);
     g_state.analog_stick_l.y = static_cast<s32>(std::clamp(y, -1.f, 1.f) * 32767.f);
+    g_state.analog_stick_r.x = static_cast<s32>(std::clamp(rx, -1.f, 1.f) * 32767.f);
+    g_state.analog_stick_r.y = static_cast<s32>(std::clamp(ry, -1.f, 1.f) * 32767.f);
     hiddbgSetHdlsState(g_handle, &g_state);
     g_usedAt = nowMs();
 }
@@ -71,9 +73,10 @@ inline void pad(u64 buttons, float x, float y) {
 inline void idle() {
     if (!g_pad) return;
     const u64 quiet = nowMs() - g_usedAt;
-    if (quiet > 10000 && (g_state.buttons || g_state.analog_stick_l.x || g_state.analog_stick_l.y)) {
+    if (quiet > 10000 && (g_state.buttons || g_state.analog_stick_l.x || g_state.analog_stick_l.y || g_state.analog_stick_r.x
+                          || g_state.analog_stick_r.y)) {
         g_state.buttons = 0;
-        g_state.analog_stick_l = {};
+        g_state.analog_stick_l = g_state.analog_stick_r = {};
         hiddbgSetHdlsState(g_handle, &g_state);
     }
     if (quiet > 120000) {

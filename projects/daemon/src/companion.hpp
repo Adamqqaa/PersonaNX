@@ -550,7 +550,8 @@ inline void answer(Gateway& gw, const std::string& text) {
         if (setSetting(m)) gw.sendText(settingsJson());
     } else if (cmd == "pad") { // the remote: the buttons held, the left stick
         auto num = [&](const char* k) { return m.contains(k) && m[k].is_number() ? m[k].get<double>() : 0.0; };
-        remote::pad(static_cast<u64>(std::max(0.0, num("b"))), static_cast<float>(num("x")), static_cast<float>(num("y")));
+        remote::pad(static_cast<u64>(std::max(0.0, num("b"))), static_cast<float>(num("x")), static_cast<float>(num("y")),
+                    static_cast<float>(num("rx")), static_cast<float>(num("ry")));
     } else if (cmd == "type") {
         remote::type(str("text"));
         gw.sendText("{\"type\":\"toast\",\"text\":\"Typed on your Switch\"}");
