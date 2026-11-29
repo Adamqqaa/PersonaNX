@@ -83,7 +83,7 @@ sdmc:/
 - **Downloads** lists music downloaded through CardsNX or Switube. Start a downloaded track before launching a game
   to keep it playing in the background.
 - **Play SD video** in the music browser plays an MP4, MKV or WebM from `/videos` (up to 1080p).
-- During a game, open Tesla or Ultrahand, select **HomeNX Music**, and press X to start the music sysmodule.
+- During a game, open Tesla or Ultrahand and select **HomeNX Music**: it starts the music module by itself (X tries again if the game left too little memory).
   The HOME player and the overlay share the same queue and volume.
 - **Playlists**: in the music browser, **Save current queue as playlist**; open it from HOME or the overlay.
 - When upgrading from a music build with autostart, rename
