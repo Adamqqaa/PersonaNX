@@ -260,7 +260,6 @@ class Player : public tsl::Gui {
     bool checkedInstall = false;
     bool installed = false;
     u64 launchTick = 0;
-    bool autoStarted = false; // (opening the overlay starts the module once by itself; X tries again)
 
     void checkInstall() {
         checkedInstall = true;
@@ -468,10 +467,7 @@ class Player : public tsl::Gui {
                 return;
             }
             if (!registered) {
-                if (!autoStarted) { // opened: start the music module now, no X needed (only while you use it, never at boot)
-                    autoStarted = true;
-                    startInstalledModule();
-                } else if (!checkedInstall) checkInstall();
+                if (!checkedInstall) checkInstall();
                 if (launchTick && armTicksToNs(now-launchTick) > 8000000000ULL) {
                     launchTick = 0;
                     u64 pid;
