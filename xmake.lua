@@ -193,7 +193,7 @@ target("SwitchU")
               "projects/cards/src/VideoPlayer.cpp")
     add_files("projects/updater/src/Catalog.cpp") -- homebrew updates, as the Homebrew Manager finds them
     add_includedirs("projects/cards/src", {public = false})
-    add_defines("HOMENX_UPDATER_SHARED_NETWORK", homenx_build_define)
+    add_defines("HOMENX_UPDATER_SHARED_NETWORK")
     on_load(function (target)
         import("scripts.stamp")
         local revision = stamp.revision(os.projectdir())

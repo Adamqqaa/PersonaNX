@@ -1,3 +1,4 @@
+#include <switchu/build_number.hpp>
 #include <switchu/recovery.hpp>
 #include <switchu/diagnostic.hpp>
 namespace diag = switchu::diagnostic;
