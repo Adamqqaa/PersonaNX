@@ -686,6 +686,12 @@ ReleaseInfo ReleaseUpdater::checkLatest() {
     // "HomeNX build 57" -> "build 57"; versionParts() reads the digits.
     const std::size_t at = release.name.find("build ");
     release.version = at == std::string::npos ? std::string() : release.name.substr(at);
+    // Its version to show ("v2.1"): the notes start with it (CI writes them from VERSION).
+    if (json.contains("body") && json["body"].is_string()) {
+        const std::string body = json["body"].get<std::string>();
+        if (body.size() > 1 && (body[0] == 'v' || body[0] == 'V') && std::isdigit(static_cast<unsigned char>(body[1])))
+            release.label = body.substr(0, std::min(body.find_first_of(" \r\n"), std::size_t{16}));
+    }
     int bestScore = -1;
     if (json.contains("assets") && json["assets"].is_array()) {
         for (const auto& asset : json["assets"]) {
@@ -761,6 +767,14 @@ UpdateInstallResult ReleaseUpdater::install(const ReleaseInfo& release,
     }
     stage.store(static_cast<int>(UpdateWorkerStage::Idle));
     return result;
+}
+
+std::string ReleaseUpdater::displayVersion() {
+    std::ifstream in("sdmc:/switch/CardsNX/homenx-version.txt");
+    std::string line;
+    if (in && std::getline(in, line) && line.size() > 1 && line[0] == 'v' && std::isdigit(static_cast<unsigned char>(line[1])))
+        return line.substr(0, std::min(line.find_first_of(" \r\n"), std::size_t{16}));
+    return installedVersion();
 }
 
 std::string ReleaseUpdater::installedVersion() {

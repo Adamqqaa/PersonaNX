@@ -228,6 +228,8 @@ jobs:
           cp -r build/cards-romfs/. dist/frontend/switch/CardsNX/cards/
           # HomeNX Toggle reads this to know which frontend build is installed.
           echo "build $HOMENX_BUILD" > dist/frontend/switch/CardsNX/homenx-build.txt
+          # Its version to show (NXToggle: "v2.1"), from VERSION; updates still compare the build number.
+          if [ -s VERSION ]; then echo "v$(tr -d '[:space:]' < VERSION)" > dist/frontend/switch/CardsNX/homenx-version.txt; fi
           mkdir -p out
           # HomeNX-full.zip: everything, for a fresh install. HomeNX-frontend.zip is
           # what the on-console updaters download: the same minus the parts that
@@ -265,6 +267,8 @@ jobs:
           if [ -n "$OLD" ]; then gh api -X DELETE "repos/$R/releases/assets/$OLD"; fi
           gh api -X PATCH "repos/$R/releases/assets/$NEXT" -f name=HomeNX-frontend.zip >/dev/null
           gh release upload latest out/HomeNX-full.zip -R "$R" --clobber
+          # The notes start with the version to show (NXToggle reads it: "Update to v2.1").
+          if [ -s VERSION ]; then gh release edit latest -R "$GITHUB_REPOSITORY" --notes "v$(tr -d '[:space:]' < VERSION)"; fi
           # Title last: HomeNX Toggle treats "HomeNX build N" as "zip N is ready".
           gh release edit latest -R "$GITHUB_REPOSITORY" --title "HomeNX build $HOMENX_BUILD"
 

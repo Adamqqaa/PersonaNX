@@ -455,7 +455,7 @@ void ManagerActivity::refreshPresentation() {
         if (m_updateState == UpdateUiState::Available) {
             m_noticeLabel->setText(
                 tr("manager.update_available", "A new HomeNX version is available: ")
-                + m_latestRelease.version);
+                + m_latestRelease.shown());
         } else if (m_updateState == UpdateUiState::Error && !m_updateError.empty()) {
             m_noticeLabel->setText(tr("manager.update_check_failed",
                 "Update check failed. You can retry."));
@@ -475,11 +475,11 @@ void ManagerActivity::refreshPresentation() {
             break;
         case UpdateUiState::Available:
             updateText = missing ? tr("manager.install_cards", "Install CardsNX")
-                                 : tr("manager.update_to", "Update to ") + m_latestRelease.version;
+                                 : tr("manager.update_to", "Update to ") + m_latestRelease.shown();
             break;
         case UpdateUiState::UpToDate:
             updateText = tr("manager.up_to_date", "Up to date")
-                + std::string(" (") + ReleaseUpdater::installedVersion() + ")";
+                + std::string(" (") + ReleaseUpdater::displayVersion() + ")";
             break;
         case UpdateUiState::Installing: {
             const int percent = std::clamp(
@@ -497,9 +497,9 @@ void ManagerActivity::refreshPresentation() {
     }
     m_updateButton.label->setText(updateText);
     std::string info = missing ? tr("manager.not_on_sd", "Not on this SD card yet.")
-                               : tr("manager.installed", "Installed") + std::string(": ") + ReleaseUpdater::installedVersion();
+                               : tr("manager.installed", "Installed") + std::string(": ") + ReleaseUpdater::displayVersion();
     if (m_updateState == UpdateUiState::Available)
-        info += "\n" + tr("manager.new_version", "New") + std::string(": ") + m_latestRelease.version;
+        info += "\n" + tr("manager.new_version", "New") + std::string(": ") + m_latestRelease.shown();
     else if (m_updateState == UpdateUiState::UpToDate)
         info += "\n" + tr("manager.newest", "That's the newest one.");
     else if (m_updateState == UpdateUiState::Error)
@@ -555,7 +555,7 @@ void ManagerActivity::requestUpdate() {
     }
     const std::string message =
         tr("manager.update_confirm_message", "Download and install HomeNX ")
-        + m_latestRelease.version
+        + m_latestRelease.shown()
         + tr("manager.update_confirm_suffix",
              " from GitHub? Your configuration and themes will be preserved.");
     m_dialog->show(
@@ -914,7 +914,7 @@ void ManagerActivity::drawDecor(nxui::Renderer& r) {
     softRaised(r, {64.f, 36.f, 69.f, 69.f}, 20.f);
     if (m_appIcon.valid())
         r.drawTextureRounded(&m_appIcon, {64.f, 36.f, 69.f, 69.f}, 20.f);
-    const std::string version = ReleaseUpdater::installedVersion();
+    const std::string version = ReleaseUpdater::displayVersion();
     const float vw = m_smallFont.measure(version).x * 0.86f + 52.f;
     const nxui::Rect pill{1216.f - vw, 50.f, vw, 44.f};
     softRaised(r, pill, 22.f);

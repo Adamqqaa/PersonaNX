@@ -7,7 +7,9 @@
 namespace switchu::manager {
 
 struct ReleaseInfo {
-    std::string version;
+    std::string version;      // "build N": what updates compare
+    std::string label;        // "v2.1": the release notes' first word (the VERSION file), what's shown
+    std::string shown() const { return label.empty() ? version : label; }
     std::string name;
     std::string downloadUrl;
     std::string sha256;
@@ -35,6 +37,7 @@ public:
     // homenx-build.txt the frontend zip carries); "build 0" when unknown, so
     // any older frontend is offered the update.
     static std::string installedVersion();
+    static std::string displayVersion(); // "v2.1" when the build wrote one, else "build N"
 
     static ReleaseInfo checkLatest();
     static UpdateInstallResult install(const ReleaseInfo& release,
