@@ -1391,6 +1391,26 @@ static void takeLaunchRequests() {
     }
 }
 
+// HomeNX: the companion app asked for a game, or changed CardsNX's settings. The menu does both (the
+// game the usual way, as if chosen there); with a game on screen HOME opens first, as a HOME press.
+static u64 g_phoneLaunch = 0, g_phoneLaunchAt = 0;
+static void takeCompanionAsks() {
+    if (switchu::daemon::companion::takeSettingsNews()) pushNotification(smi::MenuMessage::CompanionSettings);
+    if (const u64 tid = switchu::daemon::companion::takeLaunch()) {
+        g_phoneLaunch = tid;
+        g_phoneLaunchAt = armGetSystemTick();
+        switchu::FileLog::log("[companion] launch 0x%016lX asked", tid);
+        if (!daemon::menu_la::isActive()) openMenuFromHome("companion");
+    }
+    if (!g_phoneLaunch) return;
+    if (daemon::menu_la::isActive()) {
+        pushNotification(smi::MenuMessage::CompanionLaunch, g_phoneLaunch);
+        g_phoneLaunch = 0;
+    } else if (armTicksToNs(armGetSystemTick() - g_phoneLaunchAt) > 20'000'000'000ULL) {
+        g_phoneLaunch = 0; // (HOME never came: dropped)
+    }
+}
+
 static bool pumpForegroundAppletMessages() {
     wakeControlCacheIfUndeferred();
     const bool general = handleGeneralChannel();
@@ -2227,6 +2247,7 @@ static void mainLoop() {
     // cache or logging work after the power request has begun.
     if (g_powerSequenceStarted.load())
         return;
+    takeCompanionAsks();
 
     bool didWork = false;
 

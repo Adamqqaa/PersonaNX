@@ -319,6 +319,46 @@ std::string setCompanion(bool on) { // (a new key the first time) the key
     return key;
 }
 
+// The companion app's changes to the settings: HOME's daemon leaves them in
+// config/SwitchU/companion_set.json. Taken into `s` (and saved), then the file goes; true if there were some.
+bool takePhoneSettings(Settings& s) {
+    constexpr const char* kPhone = "sdmc:/config/SwitchU/companion_set.json";
+    const std::string taking = std::string(kPhone) + ".taking"; // (moved first: a change made meanwhile stays for next time)
+    if (std::rename(kPhone, taking.c_str()) != 0) return false;
+    nlohmann::json j;
+    {
+        std::ifstream in(taking);
+        j = nlohmann::json::parse(in, nullptr, false);
+    }
+    std::remove(taking.c_str());
+    if (!j.is_object()) return false;
+    auto num = [&](const char* k, int& v, int lo, int hi) {
+        if (j.contains(k) && j[k].is_number_integer()) v = std::clamp(j[k].get<int>(), lo, hi);
+    };
+    auto flag = [&](const char* k, bool& v) {
+        if (j.contains(k) && j[k].is_boolean()) v = j[k].get<bool>();
+    };
+    num("style", s.style, 0, 3);
+    num("layout", s.layout, 0, 1);
+    num("accent", s.accent, 0, kAccentCount - 1);
+    num("glass", s.glass, 0, 2);
+    num("launchStyle", s.launchStyle, 0, 5);
+    num("haze", s.haze, 0, 80);
+    num("musicVolume", s.musicVolume, 0, 100);
+    num("soundVolume", s.soundVolume, 0, 100);
+    flag("motion", s.motion);
+    flag("bgMotion", s.bgMotion);
+    flag("clock24", s.clock24);
+    flag("showFree", s.showFree);
+    flag("showTemp", s.showTemp);
+    flag("music", s.music);
+    flag("shuffle", s.shuffle);
+    flag("sounds", s.sounds);
+    flag("notificationCards", s.notificationCards);
+    s.save();
+    return true;
+}
+
 nxui::Rect scaled(const nxui::Rect& r, float s) {
     const float w = r.width * s, h = r.height * s;
     return {r.x + (r.width - w) * 0.5f, r.y + (r.height - h) * 0.5f, w, h};
@@ -678,6 +718,7 @@ bool CardsActivity::onCreate() {
     startStep("firmware " + std::to_string(HOSVER_MAJOR(hosversionGet())) + "." + std::to_string(HOSVER_MINOR(hosversionGet()))
               + "." + std::to_string(HOSVER_MICRO(hosversionGet())));
     m_settings.load();
+    takePhoneSettings(m_settings); // (changed from the companion app while HOME was closed)
     startStep("settings read; language '" + m_settings.language + "'");
     setLanguage(g_safeStart ? std::string("en") : m_settings.language);
     startStep("language table read");
@@ -3096,6 +3137,27 @@ void CardsActivity::pumpDaemon() {
                         if (g.id == n.app_id) g.flags = n.payload;
                 if ((n.payload & switchu::ns::AppViewFlag_IsGameCardInserted) || m_gameCard.contains(n.app_id))
                     invalidateGameCard();
+                break;
+            case M::CompanionLaunch: // the companion app: play it, as if chosen here (not past the lock screen)
+                if (!m_locked && !m_asleep)
+                    for (const auto& page : m_pages)
+                        for (const Game& g : page)
+                            if (g.id == n.app_id && g.action.empty()) {
+                                const Game copy = g;
+                                if (copy.path.empty()) launchGame(copy);
+                                else openNro(copy.path);
+                                return;
+                            }
+                break;
+            case M::CompanionSettings: // the companion app changed some settings: in use now
+                if (takePhoneSettings(m_settings)) {
+                    applyLayout(m3(), halo());
+                    applyTheme();
+                    m_clock24 = m_settings.clock24;
+                    m_audio.setMusic(homeMusic(), m_settings.musicVolume);
+                    m_audio.setShuffle(m_settings.shuffle);
+                    m_audio.setSounds(m_settings.sounds, m_settings.soundVolume);
+                }
                 break;
             case M::BatteryStatusChanged:
                 m_battery = std::to_string(switchu::smi::batteryPayloadPercentage(n.payload)) + "%";

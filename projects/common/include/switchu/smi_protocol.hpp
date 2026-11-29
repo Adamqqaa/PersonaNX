@@ -21,6 +21,8 @@ enum class MenuMessage : uint32_t {
     AppViewFlagsUpdate    =  9,
     BatteryStatusChanged  = 10,
     OperationFailed       = 11,
+    CompanionLaunch       = 12, // HomeNX: the companion app asked for this game (app_id)
+    CompanionSettings     = 13, // HomeNX: the companion app changed settings (config/SwitchU/companion_set.json)
 };
 
 enum class SystemMessage : uint32_t {

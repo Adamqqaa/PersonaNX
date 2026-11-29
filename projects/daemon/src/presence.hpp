@@ -271,6 +271,7 @@ public:
     }
 
     bool sendText(const std::string& s) { return sendFrame(0x1, reinterpret_cast<const unsigned char*>(s.data()), s.size()); }
+    bool sendText(const char* d, size_t n) { return sendFrame(0x1, reinterpret_cast<const unsigned char*>(d), n); }
 
     // Reads what has arrived. Complete small messages go to `out`; false once the connection is gone.
     bool poll(std::vector<std::string>& out) {
@@ -316,23 +317,29 @@ private:
 
     bool sendFrame(int opcode, const unsigned char* d, size_t n) {
         if (!m_curl) return false;
-        std::string f;
-        f += static_cast<char>(0x80 | opcode);
+        // Built in newlib's heap: a picture's part is ~100 KB (the small heap is for little things).
+        unsigned char* f = static_cast<unsigned char*>(nlMalloc(n + 14));
+        if (!f) return false;
+        size_t k = 0;
+        f[k++] = static_cast<unsigned char>(0x80 | opcode);
         if (n < 126) {
-            f += static_cast<char>(0x80 | n);
+            f[k++] = static_cast<unsigned char>(0x80 | n);
         } else if (n < 65536) {
-            f += static_cast<char>(0x80 | 126);
-            f += static_cast<char>((n >> 8) & 0xFF);
-            f += static_cast<char>(n & 0xFF);
+            f[k++] = 0x80 | 126;
+            f[k++] = static_cast<unsigned char>((n >> 8) & 0xFF);
+            f[k++] = static_cast<unsigned char>(n & 0xFF);
         } else {
-            f += static_cast<char>(0x80 | 127);
-            for (int i = 7; i >= 0; --i) f += static_cast<char>((static_cast<u64>(n) >> (i * 8)) & 0xFF);
+            f[k++] = 0x80 | 127;
+            for (int i = 7; i >= 0; --i) f[k++] = static_cast<unsigned char>((static_cast<u64>(n) >> (i * 8)) & 0xFF);
         }
         unsigned char mask[4];
         randomGet(mask, sizeof(mask));
-        f.append(reinterpret_cast<const char*>(mask), 4);
-        for (size_t i = 0; i < n; ++i) f += static_cast<char>(d[i] ^ mask[i & 3]);
-        return sendAll(f.data(), f.size());
+        std::memcpy(f + k, mask, 4);
+        k += 4;
+        for (size_t i = 0; i < n; ++i) f[k + i] = d[i] ^ mask[i & 3];
+        const bool ok = sendAll(reinterpret_cast<const char*>(f), k + n);
+        nlFree(f);
+        return ok;
     }
 
     // The frame reader: a header, then its payload (kept if small, else skipped as it streams past).
