@@ -78,6 +78,12 @@ private:
     void rebuildCustomPages();
     void openCustomPages();
     void openPagePicker();
+    // Grid view (the panel's grid button): the page's cards all at once, the pages as tabs (L / R).
+    // Its choice is the page's own (the shelf follows it, and its covers come as they do there).
+    bool m_gridOpen = false;
+    float m_gridIn = 0.f, m_gridScroll = 0.f;
+    void updateGrid();
+    void drawGrid(nxui::Renderer& r);
     void editCustomPage(int page);
     void addToCustomPage(const Game& game);
     void openStorage();
