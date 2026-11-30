@@ -1457,6 +1457,8 @@ static bool handleAppletMessages() {
 // as CardsNX does when it runs over a game). AM keeps the request for the
 // system applet: Nintendo's HOME takes it; this one never did, so nothing
 // started. It goes through the same queue as HOME's launches.
+static void startMusicModule(const char* why); // (below: YouTube Music's module, started by HOME)
+
 static void takeLaunchRequests() {
     AppletApplication requested{};
     while (R_SUCCEEDED(appletPopLaunchRequestedApplication(&requested))) {
@@ -1890,6 +1892,7 @@ static bool handleMenuCommand() {
 
     switch (msg) {
     case smi::SystemMessage::StartMedia:
+        startMusicModule("asked");
         daemon::media::start();
         break;
     case smi::SystemMessage::LaunchApplication: {
@@ -2772,6 +2775,24 @@ static void drainMenuCommands() {
     for (int i = 0; i < 32 && handleMenuCommand(); ++i) {}
 }
 
+// HomeNX: YouTube Music's module, started by HOME itself (no boot2.flag, no reboot, nothing to turn on):
+// a little after start, and again whenever the menu asks for music. Launched as Atmosphère's own
+// sysmodules are (pm with no storage: its exefs.nsp under atmosphere/contents).
+static void startMusicModule(const char* why) {
+    constexpr u64 kMusic = 0x4200000000484D59ULL;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file("sdmc:/atmosphere/contents/4200000000484D59/exefs.nsp", ec)) return;
+    u64 pid = 0;
+    if (R_FAILED(pmdmntInitialize())) return;
+    const bool running = R_SUCCEEDED(pmdmntGetProcessId(&pid, kMusic));
+    pmdmntExit();
+    if (running || R_FAILED(pmshellInitialize())) return;
+    const NcmProgramLocation location{kMusic, NcmStorageId_None, {}};
+    const Result rc = pmshellLaunchProgram(0, &location, &pid);
+    pmshellExit();
+    switchu::FileLog::log("[music] module started (%s) rc=0x%X", why, rc);
+}
+
 static void mainLoop() {
     for (int i = 0; i < 16 && handleGeneralChannel(); ++i) {}
     for (int i = 0; i < 16 && handleAppletMessages(); ++i) {}
@@ -2784,6 +2805,12 @@ static void mainLoop() {
         return;
     takeCompanionAsks();
     countGamePlay();
+    static const u64 bootTick = armGetSystemTick();
+    static bool musicStarted = false;
+    if (!musicStarted && armTicksToNs(armGetSystemTick() - bootTick) > 10'000'000'000ULL) {
+        musicStarted = true;
+        startMusicModule("boot");
+    }
 
     bool didWork = false;
 
