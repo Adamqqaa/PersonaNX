@@ -272,6 +272,7 @@ public:
 
     bool sendText(const std::string& s) { return sendFrame(0x1, reinterpret_cast<const unsigned char*>(s.data()), s.size()); }
     bool sendText(const char* d, size_t n) { return sendFrame(0x1, reinterpret_cast<const unsigned char*>(d), n); }
+    bool sendBinary(const void* d, size_t n) { return sendFrame(0x2, static_cast<const unsigned char*>(d), n); }
 
     // Reads what has arrived. Complete small messages go to `out`; false once the connection is gone.
     bool poll(std::vector<std::string>& out) {
@@ -553,9 +554,9 @@ inline bool ensureNet() {
     std::lock_guard<std::mutex> lk(mu);
     if (up) return true;
     SocketInitConfig net = *socketGetDefaultInitConfig(); // (small buffers: a few messages a minute)
-    net.tcp_tx_buf_size = 0x2000;
+    net.tcp_tx_buf_size = 0x8000;
     net.tcp_rx_buf_size = 0x4000;
-    net.tcp_tx_buf_max_size = 0x4000;
+    net.tcp_tx_buf_max_size = 0x20000; // (the companion app's screen: a game's video, a few Mbit/s)
     net.tcp_rx_buf_max_size = 0x8000;
     net.udp_tx_buf_size = 0x800;
     net.udp_rx_buf_size = 0x800;

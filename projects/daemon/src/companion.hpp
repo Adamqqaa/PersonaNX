@@ -29,6 +29,7 @@ inline std::atomic<bool> g_run{false};
 inline bool g_started = false;
 inline std::atomic<u64> g_launch{0};           // a game the phone asked for (main.cpp takes it to the menu)
 inline std::atomic<bool> g_settingsNew{false}; // the phone changed settings (main.cpp tells the menu)
+inline u64 g_screenUntil = 0;                  // the phone watches the screen until then (ms; it asks again every few seconds)
 
 struct Cfg {
     bool enabled = false;
@@ -511,6 +512,110 @@ inline std::string homebrewJson() {
 
 inline std::atomic<int> g_power{0}; // the phone asked: 1 sleep, 2 power off, 3 restart
 
+// ---- The screen: the game's own video, as the Switch's recorder makes it (the stream SysDVR reads),
+// to the phone while it watches ({"cmd":"screen"} every few seconds; "screen_off" stops it). Its own
+// thread waits for each frame (the service holds the call until one comes: nothing comes on HOME);
+// the companion thread sends them on as binary messages: a byte (1 a keyframe), then H.264 (Annex B).
+inline constexpr size_t kFrameMax = 0x60000;
+struct Frame {
+    u8* data;
+    size_t size;
+};
+inline std::mutex g_screenMu;
+inline std::vector<Frame> g_frames;          // (waiting to be sent, at most a few)
+inline std::atomic<bool> g_screenWanted{false}, g_screenRunning{false};
+inline std::atomic<u32> g_screenError{0};
+inline Thread g_screenThread;
+inline bool g_screenThreadMade = false;
+
+inline void dropFrames() {
+    std::lock_guard<std::mutex> lk(g_screenMu);
+    for (Frame& f : g_frames) nlFree(f.data);
+    g_frames.clear();
+}
+
+inline void screenFunc(void*) {
+    GrcdService grcd{};
+    u8* buf = static_cast<u8*>(nlMalloc(kFrameMax));
+    Result rc = buf ? grcdServiceOpen(&grcd) : MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    const bool open = R_SUCCEEDED(rc);
+    if (open) rc = grcdServiceBegin(&grcd);
+    if (R_FAILED(rc)) g_screenError.store(rc);
+    std::vector<u8> sps, pps; // (the last ones: a keyframe without them gets them, so the phone can start there)
+    bool waitKey = true;
+    while (R_SUCCEEDED(rc) && g_screenWanted.load() && g_run.load()) {
+        u32 size = 0, frames = 0;
+        u64 at = 0;
+        if (R_FAILED(grcdServiceTransfer(&grcd, GrcStream_Video, buf, kFrameMax, &frames, &size, &at)) || !size || size > kFrameMax) {
+            svcSleepThread(50'000'000ULL);
+            continue;
+        }
+        // Its NAL units (00 00 01 starts): keyframe? parameter sets?
+        bool key = false, hasSps = false;
+        for (size_t i = 0; i + 3 < size; ++i) {
+            if (buf[i] || buf[i + 1] || buf[i + 2] != 1) continue;
+            const size_t from = i + 3;
+            size_t to = from;
+            while (to + 2 < size && (buf[to] || buf[to + 1] || buf[to + 2] != 1)) ++to;
+            if (to + 2 >= size) to = size;
+            while (to > from && !buf[to - 1]) --to; // (a 4-byte start's leading zero)
+            const int type = buf[from] & 0x1F;
+            if (type == 5) key = true;
+            if (type == 7) { sps.assign(buf + from, buf + to); hasSps = true; }
+            if (type == 8) pps.assign(buf + from, buf + to);
+            i = to > i ? to - 1 : i;
+        }
+        if (waitKey && !key) continue;
+        const bool addSets = key && !hasSps && !sps.empty() && !pps.empty();
+        const size_t extra = addSets ? 8 + sps.size() + pps.size() : 0;
+        u8* out = static_cast<u8*>(nlMalloc(1 + extra + size));
+        if (!out) continue;
+        size_t n = 0;
+        out[n++] = key ? 1 : 0;
+        if (addSets) {
+            static constexpr u8 kStart[4] = {0, 0, 0, 1};
+            std::memcpy(out + n, kStart, 4), n += 4;
+            std::memcpy(out + n, sps.data(), sps.size()), n += sps.size();
+            std::memcpy(out + n, kStart, 4), n += 4;
+            std::memcpy(out + n, pps.data(), pps.size()), n += pps.size();
+        }
+        std::memcpy(out + n, buf, size), n += size;
+        std::lock_guard<std::mutex> lk(g_screenMu);
+        if (g_frames.size() >= 6) { // (the network's behind: start again at the next keyframe)
+            for (Frame& f : g_frames) nlFree(f.data);
+            g_frames.clear();
+            waitKey = true;
+            if (!key) {
+                nlFree(out);
+                continue;
+            }
+        }
+        waitKey = false;
+        g_frames.push_back({out, n});
+    }
+    if (open) grcdServiceClose(&grcd);
+    nlFree(buf);
+    g_screenRunning.store(false);
+}
+
+// The phone's still watching: the thread runs (made again once the last one has ended).
+inline void wantScreen() {
+    g_screenWanted.store(true);
+    if (g_screenRunning.load()) return;
+    if (g_screenThreadMade) {
+        threadWaitForExit(&g_screenThread);
+        threadClose(&g_screenThread);
+        g_screenThreadMade = false;
+    }
+    static void* stack = _memalign_r(_REENT, 0x1000, 0x10000);
+    g_screenRunning.store(true);
+    if (stack && R_SUCCEEDED(threadCreate(&g_screenThread, screenFunc, nullptr, stack, 0x10000, 0x2C, -2))
+        && R_SUCCEEDED(threadStart(&g_screenThread)))
+        g_screenThreadMade = true;
+    else
+        g_screenRunning.store(false);
+}
+
 // One message from the phone.
 inline void answer(Gateway& gw, const std::string& text) {
     const auto m = nlohmann::json::parse(text, nullptr, false);
@@ -552,6 +657,11 @@ inline void answer(Gateway& gw, const std::string& text) {
         auto num = [&](const char* k) { return m.contains(k) && m[k].is_number() ? m[k].get<double>() : 0.0; };
         remote::pad(static_cast<u64>(std::max(0.0, num("b"))), static_cast<float>(num("x")), static_cast<float>(num("y")),
                     static_cast<float>(num("rx")), static_cast<float>(num("ry")));
+    } else if (cmd == "screen") {
+        g_screenUntil = armTicksToNs(armGetSystemTick()) / 1'000'000ULL + 12000;
+        wantScreen();
+    } else if (cmd == "screen_off") {
+        g_screenUntil = 0;
     } else if (cmd == "type") {
         remote::type(str("text"));
         gw.sendText("{\"type\":\"toast\",\"text\":\"Typed on your Switch\"}");
@@ -701,7 +811,22 @@ inline void threadFunc(void*) {
                 }
                 for (const std::string& a : alerts) gw.sendText("{\"type\":\"alert\",\"text\":" + jsonText(a) + "}");
             }
-            svcSleepThread(200'000'000ULL);
+            if (g_screenWanted.load() && now() > g_screenUntil) g_screenWanted.store(false); // (the phone stopped asking)
+            if (const u32 rc = g_screenError.exchange(0)) {
+                char text[96];
+                std::snprintf(text, sizeof(text), "{\"type\":\"toast\",\"text\":\"The screen couldn't start (0x%X)\"}", rc);
+                gw.sendText(text);
+            }
+            std::vector<Frame> out;
+            {
+                std::lock_guard<std::mutex> lk(g_screenMu);
+                out.swap(g_frames);
+            }
+            for (Frame& f : out) {
+                if (gw.isOpen() && !gw.sendBinary(f.data, f.size)) gw.close();
+                nlFree(f.data);
+            }
+            svcSleepThread(g_screenWanted.load() ? 8'000'000ULL : 200'000'000ULL);
         } catch (...) {
             gw.close();
             retryAt = now() + 30000;
@@ -733,6 +858,7 @@ inline void start() {
 
 inline void stop() {
     if (!detail::g_started) return;
+    detail::g_screenWanted.store(false); // (its thread may wait in the recorder: not waited for)
     detail::g_run.store(false);
     threadWaitForExit(&detail::g_thread);
     threadClose(&detail::g_thread);
