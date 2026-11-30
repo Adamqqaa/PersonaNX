@@ -1506,7 +1506,8 @@ static void countGamePlay() {
     static uint64_t tid = 0, since = 0, session = 0;
     static bool launch = false;
     const auto snap = daemon::app::snapshot();
-    const bool on = daemon::app::isRunning() && daemon::app::hasForeground() && !g_homebrewHostTitleId && !g_sleepInProgress;
+    const bool on = daemon::app::isRunning() && daemon::app::hasForeground() && snap.titleId != g_homebrewHostTitleId
+                    && !g_sleepInProgress;
     const uint64_t now = on ? snap.titleId : 0;
     if (now == tid) return;
     if (tid) {

@@ -642,10 +642,12 @@ inline void threadFunc(void*) {
             }
             if (tid && t >= hbAt) { // homebrew: the .nro by its own name
                 hbAt = t + 3000;
-                const std::string nro = homebrewNow(sinceMs / 1000);
+                std::string nro = homebrewNow(sinceMs / 1000);
+                if (isForwarder(tid)) nro.clear();
                 if (nro != hbPath) {
                     hbPath = nro;
-                    name = nro.empty() ? gameName(tid) : nroName(nro);
+                    const std::string own = nro.empty() ? std::string() : nroName(nro);
+                    name = own.size() >= 2 ? own : gameName(tid);
                 }
             }
             if (t >= stateAt) {

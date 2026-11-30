@@ -465,6 +465,9 @@ inline std::string homebrewNow(long long gameStartSec) {
     return path;
 }
 
+// NRO forwarders' title IDs: 05 then random digits (0500...: an official app patched to a 05 ID).
+inline bool isForwarder(u64 tid) { return (tid >> 56) == 0x05 && (tid >> 48) != 0x0500; }
+
 // An .nro's own name (its NACP, after the code: the ASET header), else its file name.
 inline std::string nroName(const std::string& path) {
     std::string name;
@@ -608,10 +611,12 @@ inline void threadFunc(void*) {
         }
         if (t >= hbCheckAt) { // homebrew: the .nro by its own name, not the game it borrowed
             hbCheckAt = t + 2000;
-            const std::string nro = homebrewNow(startMs / 1000);
+            std::string nro = homebrewNow(startMs / 1000);
+            if (isForwarder(tid)) nro.clear(); // (a forwarder: its own title, with its picture)
             if (nro != hbPath) {
                 hbPath = nro;
-                name = nro.empty() ? gameName(tid) : nroName(nro);
+                const std::string own = nro.empty() ? std::string() : nroName(nro);
+                name = own.size() >= 2 ? own : gameName(tid);
                 icon.clear();
                 shownTid = 0; // (shown again, signed in already)
                 plog("now: %s%s", name.c_str(), nro.empty() ? "" : " (homebrew)");
