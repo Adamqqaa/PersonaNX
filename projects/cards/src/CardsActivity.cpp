@@ -2136,12 +2136,21 @@ void CardsActivity::clearGameCardPresentation() {
 void CardsActivity::refreshGameCardPresentation() {
     if (m_gameCardEditDepth || m_moving || m_leaving) return;
     clearGameCardPresentation();
-    if (!m_settings.pinGameCard() || m_gameCard.status != GameCardStatus::Ready) {
+    const bool cartridge = m_settings.pinGameCard() && m_gameCard.status == GameCardStatus::Ready;
+    if (!cartridge && !m_settings.gridCard) {
         for (auto& id : m_gameCardDetachedSel) id = 0;
         return;
     }
-    std::vector<Game> inserted = m_gameCard.games;
+    std::vector<Game> inserted;
+    if (cartridge) inserted = m_gameCard.games;
     dropHidden(inserted);
+    // The grid view's card (Settings > Home > Grid card), at the front or the back of each page.
+    Game grid;
+    grid.action = "grid";
+    grid.name = tr("All cards");
+    grid.author = tr("The grid view");
+    grid.homebrew = true;
+    grid.id = 0xFE00000000000000ULL | (std::hash<std::string>{}(grid.action) & 0x0000FFFFFFFFFFFFULL);
     for (Game& title : inserted) {
         const auto currentFlags = title.flags;
         for (int page = 0; page < pageCount(); ++page)
@@ -2156,6 +2165,8 @@ void CardsActivity::refreshGameCardPresentation() {
         const std::uint64_t id = m_gameCardDetachedSel[page] ? m_gameCardDetachedSel[page]
                                 : source.empty() ? 0 : source[static_cast<size_t>(index)].id;
         m_gameCardPages[page] = presentGameCards(source, inserted);
+        if (m_settings.gridCard == 1) m_gameCardPages[page].insert(m_gameCardPages[page].begin(), grid);
+        else if (m_settings.gridCard == 2) m_gameCardPages[page].push_back(grid);
         m_sels[page] = gameCardSelection(m_gameCardPages[page], id, index);
         m_gameCardDetachedSel[page] = 0;
     }
@@ -2958,6 +2969,10 @@ void CardsActivity::openNintendo(const Game& g) {
     }
     if (a == "settings") {
         openSettings();
+        return;
+    }
+    if (a == "grid") { // the grid view's card (Settings > Home > Grid card)
+        openGrid();
         return;
     }
     if (a == "browser") {
@@ -7715,6 +7730,14 @@ void CardsActivity::buildSettings() {
     m_sheet.clear();
 
     Section home{"Home", "home", {}};
+    home.rows.push_back(choice("Grid card", [this]() {
+        static const char* const kWhere[] = {"Off", "At the front", "At the back"};
+        return std::string(kWhere[std::clamp(m_settings.gridCard, 0, 2)]);
+    }, [this, save](int d) {
+        m_settings.gridCard = (m_settings.gridCard + d + 3) % 3;
+        save();
+        LibraryEdit edit(*this); // (shown again: the card in its place)
+    }, "A card that opens the grid view"));
     MenuItem order = action("Page order", [this]() {
         m_sheetOpen = false;
         openPageOrder(0);
@@ -8179,6 +8202,24 @@ void CardsActivity::buildSettings() {
     m_sheet.push_back(std::move(pads));
 
     Section console{"Console", "power", {}};
+    console.rows.push_back(choice("Keyboard", []() {
+        SetKeyboardLayout k = SetKeyboardLayout_EnglishUs;
+        if (R_SUCCEEDED(setsysInitialize())) {
+            setsysGetKeyboardLayout(&k);
+            setsysExit();
+        }
+        return std::string(k == SetKeyboardLayout_French || k == SetKeyboardLayout_FrenchCa ? "AZERTY"
+                           : k == SetKeyboardLayout_German                                    ? "QWERTZ"
+                                                                                              : "QWERTY");
+    }, [](int d) {
+        if (R_FAILED(setsysInitialize())) return;
+        SetKeyboardLayout k = SetKeyboardLayout_EnglishUs;
+        setsysGetKeyboardLayout(&k);
+        const int now = k == SetKeyboardLayout_French || k == SetKeyboardLayout_FrenchCa ? 1 : k == SetKeyboardLayout_German ? 2 : 0;
+        static const SetKeyboardLayout kLayouts[] = {SetKeyboardLayout_EnglishUs, SetKeyboardLayout_French, SetKeyboardLayout_German};
+        setsysSetKeyboardLayout(kLayouts[(now + d + 3) % 3]);
+        setsysExit();
+    }, "The Switch's keyboard: QWERTY, AZERTY or QWERTZ"));
     MenuItem mtp = action("Connect to a computer", [this]() {
         if (!m_mtp.on()) flipMtp();
         openTask(Task::Mtp);
@@ -9681,10 +9722,7 @@ void CardsActivity::activateBottom(int index) {
         case 0: play(); break;
         case 1: openOptions(); break;
         case 2: // the grid view
-            m_gridOpen = true;
-            m_gridIn = 0.f;
-            m_gridScroll = std::max(0.f, static_cast<float>(sel() / 7) * (((1152.f - 120.f) / 7.f) * 1.4f + 46.f) - 150.f);
-            m_audio.play("show_modal");
+            openGrid();
             break;
         case 3:
 #ifdef SWITCHU_MENU
@@ -11378,6 +11416,7 @@ void CardsActivity::draw(nxui::Renderer& r) {
         textMid(r, m_fBody, hint, pill.x + 22.f, pill.y + 20.f, kWhite);
     }
     drawStep("draw: the menus");
+    drawGrid(r); // (under the menus: + in it opens one)
     drawSheet(r);
     drawPopup(r); // (over Settings)
     drawTask(r);
@@ -11391,7 +11430,6 @@ void CardsActivity::draw(nxui::Renderer& r) {
     drawMusic(r);
     drawPower(r);
     drawTrophies(r);
-    drawGrid(r);
     drawProfile(r);
     drawCompanionQr(r);
 #ifdef SWITCHU_MENU
@@ -13544,43 +13582,164 @@ void CardsActivity::drawSheet(nxui::Renderer& r) {
               {{"A", "Choose"}, {"< >", "Change"}, {"L R", "Section"}, {"B", "Back"}}, a);
 }
 
-// ---- Grid view: every card of the page, seven across; L / R through the pages, A plays it.
+// ---- Grid view: the page's cards seven across, its folders first; L / R through the pages, A
+// plays (a folder: opens it), + puts a card in a folder.
 namespace {
 constexpr int kGridCols = 7;
 constexpr float kGridX = 64.f, kGridW = 1152.f, kGridTop = 118.f, kGridGap = 20.f;
 constexpr float kGridTileW = (kGridW - kGridGap * (kGridCols - 1)) / kGridCols, kGridTileH = kGridTileW * 1.4f;
 constexpr float kGridPitch = kGridTileH + 46.f;
+bool filed(const GridFolder& f, const std::string& id) { return std::find(f.titles.begin(), f.titles.end(), id) != f.titles.end(); }
 } // namespace
+
+std::vector<CardsActivity::GridItem> CardsActivity::gridItems() {
+    std::vector<GridItem> out;
+    const auto& page = games();
+    const auto& folders = m_settings.folders;
+    if (m_gridFolder >= static_cast<int>(folders.size())) m_gridFolder = -1;
+    if (m_gridFolder >= 0) {
+        for (int i = 0; i < static_cast<int>(page.size()); ++i)
+            if (filed(folders[(size_t)m_gridFolder], idText(page[(size_t)i].id))) out.push_back({-1, i});
+        return out;
+    }
+    for (int f = 0; f < static_cast<int>(folders.size()); ++f)
+        if (folders[(size_t)f].page == m_page) out.push_back({f, -1});
+    for (int i = 0; i < static_cast<int>(page.size()); ++i) {
+        const Game& g = page[(size_t)i];
+        if (g.action == "grid") continue; // (the grid's own card)
+        const std::string id = idText(g.id);
+        const bool inOne = std::any_of(folders.begin(), folders.end(), [&](const GridFolder& f) { return f.page == m_page && filed(f, id); });
+        if (!inOne) out.push_back({-1, i});
+    }
+    return out;
+}
+
+void CardsActivity::openGrid() {
+    m_gridOpen = true;
+    m_gridIn = 0.f;
+    m_gridFolder = -1;
+    const auto items = gridItems();
+    m_gridPos = 0;
+    for (int k = 0; k < static_cast<int>(items.size()); ++k)
+        if (items[(size_t)k].game == sel()) m_gridPos = k;
+    m_gridScroll = std::max(0.f, static_cast<float>(m_gridPos / kGridCols) * kGridPitch - kGridPitch * 0.55f);
+    m_audio.play("show_modal");
+}
+
+void CardsActivity::gridOptions(GridItem item) {
+    std::vector<MenuItem> items;
+    auto& folders = m_settings.folders;
+    if (item.folder >= 0) {
+        const int f = item.folder;
+        items.push_back(action("Rename the folder", [this, f]() {
+            if (f >= static_cast<int>(m_settings.folders.size())) return;
+            askText("Rename the folder", "Its name", m_settings.folders[(size_t)f].name, 32, [this, f](const std::string& name) {
+                if (name.empty() || f >= static_cast<int>(m_settings.folders.size())) return;
+                m_settings.folders[(size_t)f].name = name;
+                m_settings.save();
+            });
+        }));
+        items.push_back(action("Delete the folder", [this, f]() {
+            if (f >= static_cast<int>(m_settings.folders.size())) return;
+            m_settings.folders.erase(m_settings.folders.begin() + f);
+            m_gridFolder = -1;
+            m_settings.save();
+            say("The folder is gone. Its cards are still here.");
+        }, true));
+        openMenu(folders[(size_t)f].name, std::move(items));
+        return;
+    }
+    const Game& g = games()[(size_t)item.game];
+    const std::string id = idText(g.id);
+    if (m_gridFolder >= 0) {
+        const int f = m_gridFolder;
+        items.push_back(action("Take it out of the folder", [this, f, id]() {
+            if (f >= static_cast<int>(m_settings.folders.size())) return;
+            auto& t = m_settings.folders[(size_t)f].titles;
+            t.erase(std::remove(t.begin(), t.end(), id), t.end());
+            m_settings.save();
+        }));
+    } else {
+        for (int f = 0; f < static_cast<int>(folders.size()); ++f)
+            if (folders[(size_t)f].page == m_page)
+                items.push_back(action("Put it in " + folders[(size_t)f].name, [this, f, id]() {
+                    if (f >= static_cast<int>(m_settings.folders.size())) return;
+                    m_settings.folders[(size_t)f].titles.push_back(id);
+                    m_settings.save();
+                }));
+        items.push_back(action("A new folder with it", [this, id]() {
+            askText("A new folder", "Its name", "", 32, [this, id](const std::string& name) {
+                if (name.empty()) return;
+                GridFolder f;
+                f.name = name;
+                f.page = m_page;
+                f.titles.push_back(id);
+                m_settings.folders.push_back(std::move(f));
+                m_settings.save();
+            });
+        }));
+    }
+    openMenu(g.name, std::move(items));
+}
 
 void CardsActivity::updateGrid() {
     auto& in = app().input();
     using B = nxui::Button;
     m_gridIn = std::min(1.f, m_gridIn + 0.08f);
+    const auto items = gridItems();
+    const int n = static_cast<int>(items.size());
+    m_gridPos = std::clamp(m_gridPos, 0, std::max(0, n - 1));
     if (in.isDown(B::B)) {
-        m_gridOpen = false;
+        if (m_gridFolder >= 0) { // out of the folder, onto it
+            int at = 0;
+            for (int f = 0; f < m_gridFolder; ++f) at += m_settings.folders[(size_t)f].page == m_page;
+            m_gridFolder = -1;
+            m_gridPos = at;
+        } else {
+            m_gridOpen = false;
+        }
         m_audio.play("hide_modal");
         return;
     }
-    if (in.isDown(B::L) || in.isDown(B::R) || in.isDown(B::ZL) || in.isDown(B::ZR)) {
+    if (m_gridFolder < 0 && (in.isDown(B::L) || in.isDown(B::R) || in.isDown(B::ZL) || in.isDown(B::ZR))) {
         switchPage(in.isDown(B::R) || in.isDown(B::ZR) ? 1 : -1);
+        m_gridPos = 0;
         m_gridScroll = 0.f;
         m_audio.play("tab_transition");
         return;
     }
-    const int n = static_cast<int>(games().size());
-    if (in.isDown(B::A) && n) {
+    if (!n) return;
+    const GridItem chosen = items[(size_t)m_gridPos];
+    if (in.isDown(B::Plus)) {
+        gridOptions(chosen);
+        return;
+    }
+    if (in.isDown(B::A)) {
+        if (chosen.folder >= 0) {
+            m_gridFolder = chosen.folder;
+            m_gridPos = 0;
+            m_gridScroll = 0.f;
+            m_audio.play("show_modal");
+            return;
+        }
+        select(chosen.game);
         m_gridOpen = false;
         play();
         return;
     }
-    int next = sel();
+    int next = m_gridPos;
     if (in.isDown(B::DLeft) || in.isDown(B::LStickL)) next -= 1;
     if (in.isDown(B::DRight) || in.isDown(B::LStickR)) next += 1;
     if ((in.isDown(B::DUp) || in.isDown(B::LStickU)) && next >= kGridCols) next -= kGridCols;
     if (in.isDown(B::DDown) || in.isDown(B::LStickD)) next = std::min(next + kGridCols, n - 1);
-    if (n && next != sel()) select(std::clamp(next, 0, n - 1));
+    next = std::clamp(next, 0, n - 1);
+    if (next != m_gridPos) {
+        m_gridPos = next;
+        if (items[(size_t)next].game >= 0) select(items[(size_t)next].game); // (the shelf follows: its covers come)
+        else m_audio.play("navigation");
+    }
     // The chosen row kept in view (the one before it showing a little).
-    const float want = std::max(0.f, static_cast<float>(sel() / kGridCols) * kGridPitch - kGridPitch * 0.55f);
+    const float want = std::max(0.f, static_cast<float>(m_gridPos / kGridCols) * kGridPitch - kGridPitch * 0.55f);
     m_gridScroll += (want - m_gridScroll) * (m_settings.motion ? 0.25f : 1.f);
 }
 
@@ -13591,58 +13750,84 @@ void CardsActivity::drawGrid(nxui::Renderer& r) {
     const nxui::Color ink = md ? m_m3.onSurface : kWhite, quiet = md ? m_m3.onSurfaceVar : kMuted;
     frost(r, {0.f, 0.f, 1280.f, 720.f}, 0.f, md ? m_m3.surface.withAlpha(0.9f * a) : nxui::Color(0.05f, 0.07f, 0.13f, 0.82f * a));
     const float dy = 16.f * (1.f - a);
-    // The page's name and how many, then the pages as tabs.
     const auto& page = games();
-    const std::string title = pageName(m_page);
+    const auto items = gridItems();
+    // The page's (or folder's) name and how many, then the pages as tabs.
+    const bool inFolder = m_gridFolder >= 0;
+    const std::string title = inFolder ? m_settings.folders[(size_t)m_gridFolder].name : pageName(m_page);
     textMid(r, m_fTitle, title, kGridX, 62.f + dy, ink.withAlpha(a));
-    textMid(r, m_fBody, std::to_string(page.size()), kGridX + measured(m_fTitle, title).x + 14.f, 66.f + dy, quiet.withAlpha(a));
-    std::vector<int> tabs;
-    for (int p : m_settings.pageOrder)
-        if (!pageHidden(p)) tabs.push_back(p);
-    float tx = kGridX + kGridW;
-    for (auto it = tabs.rbegin(); it != tabs.rend(); ++it) {
-        const std::string name = pageName(*it);
-        const float w = measured(m_fPill, name).x + 40.f;
-        tx -= w;
-        const nxui::Rect pill{tx, 40.f + dy, w, 44.f};
-        const bool on = *it == m_page;
-        if (on) r.drawRoundedRect(pill, (md ? m_m3.primary : kWhite).withAlpha(a), 22.f);
-        else r.drawRoundedRect(pill, (md ? m_m3.surfaceHigh : nxui::Color(1.f, 1.f, 1.f, 0.08f)).withAlpha(a), 22.f);
-        textMid(r, m_fPill, name, tx + 20.f, pill.y + 22.f,
-                (on ? (md ? m_m3.onPrimary : nxui::Color(0.07f, 0.07f, 0.09f, 1.f)) : ink).withAlpha(a));
-        tx -= 8.f;
+    textMid(r, m_fBody, std::to_string(items.size()), kGridX + measured(m_fTitle, title).x + 14.f, 66.f + dy, quiet.withAlpha(a));
+    if (!inFolder) {
+        float tx = kGridX + kGridW;
+        std::vector<int> tabs;
+        for (int p : m_settings.pageOrder)
+            if (!pageHidden(p)) tabs.push_back(p);
+        for (auto it = tabs.rbegin(); it != tabs.rend(); ++it) {
+            const std::string name = pageName(*it);
+            const float w = measured(m_fPill, name).x + 40.f;
+            tx -= w;
+            const nxui::Rect pill{tx, 40.f + dy, w, 44.f};
+            const bool on = *it == m_page;
+            if (on) r.drawRoundedRect(pill, (md ? m_m3.primary : kWhite).withAlpha(a), 22.f);
+            else r.drawRoundedRect(pill, (md ? m_m3.surfaceHigh : nxui::Color(1.f, 1.f, 1.f, 0.08f)).withAlpha(a), 22.f);
+            textMid(r, m_fPill, name, tx + 20.f, pill.y + 22.f,
+                    (on ? (md ? m_m3.onPrimary : nxui::Color(0.07f, 0.07f, 0.09f, 1.f)) : ink).withAlpha(a));
+            tx -= 8.f;
+        }
+        if (!tabs.empty()) textMid(r, m_fBody, "L R", tx - 34.f, 62.f + dy, quiet.withAlpha(0.7f * a), 0.85f);
     }
-    if (!tabs.empty()) textMid(r, m_fBody, "L R", tx - 34.f, 62.f + dy, quiet.withAlpha(0.7f * a), 0.85f);
-    // The cards.
-    r.pushClipRect({0.f, kGridTop - 14.f, 1280.f, 720.f - kGridTop - 50.f});
-    const float ring = 0.85f + 0.15f * std::sin(m_decoTime * 4.f);
-    for (int i = 0; i < static_cast<int>(page.size()); ++i) {
-        const float y = kGridTop + static_cast<float>(i / kGridCols) * kGridPitch - m_gridScroll + dy;
-        if (y > 720.f || y + kGridPitch < kGridTop - 14.f) continue;
-        const Game& g = page[(size_t)i];
-        const nxui::Rect card{kGridX + static_cast<float>(i % kGridCols) * (kGridTileW + kGridGap), y, kGridTileW, kGridTileH};
-        const float radius = 18.f;
+    // A card's picture: its cover, else its very small one.
+    auto cover = [&](const Game& g, const nxui::Rect& at, float radius) {
         const auto art = m_art.find(g.id);
         const auto th = m_thumbs.find(g.id);
         const bool full = art != m_art.end() && art->second.card && art->second.card->valid();
         const nxui::Texture* tex = full ? art->second.card.get() : th != m_thumbs.end() && th->second.tex ? th->second.tex.get() : nullptr;
         const bool box = full ? art->second.kind == ArtKind::Box : th != m_thumbs.end() && th->second.kind == ArtKind::Box;
-        if (tex) drawCover(r, tex, card, radius, kWhite.withAlpha(a), box ? 0.125f : 0.f, 0.f);
-        else {
-            r.drawRoundedRect(card, nxui::Color(0.28f, 0.31f, 0.40f, 0.85f * a), radius);
-            const std::string name = fit(m_fBody, g.name, card.width - 16.f, 0.8f);
-            textMid(r, m_fBody, name, card.x + (card.width - measured(m_fBody, name).x * 0.8f) * 0.5f, card.y + card.height * 0.5f,
-                    kMuted.withAlpha(a), 0.8f);
+        if (tex) drawCover(r, tex, at, radius, kWhite.withAlpha(a), box ? 0.125f : 0.f, 0.f);
+        else r.drawRoundedRect(at, nxui::Color(0.28f, 0.31f, 0.40f, 0.85f * a), radius);
+        return tex != nullptr;
+    };
+    r.pushClipRect({0.f, kGridTop - 14.f, 1280.f, 720.f - kGridTop - 50.f});
+    const float ring = 0.85f + 0.15f * std::sin(m_decoTime * 4.f);
+    for (int k = 0; k < static_cast<int>(items.size()); ++k) {
+        const float y = kGridTop + static_cast<float>(k / kGridCols) * kGridPitch - m_gridScroll + dy;
+        if (y > 720.f || y + kGridPitch < kGridTop - 14.f) continue;
+        const nxui::Rect card{kGridX + static_cast<float>(k % kGridCols) * (kGridTileW + kGridGap), y, kGridTileW, kGridTileH};
+        const GridItem& item = items[(size_t)k];
+        std::string name;
+        if (item.folder >= 0) { // a folder: its first four cards, small, on glass
+            const GridFolder& f = m_settings.folders[(size_t)item.folder];
+            name = f.name;
+            r.drawRoundedRect(card, (md ? m_m3.surfaceHigh : nxui::Color(1.f, 1.f, 1.f, 0.10f)).withAlpha(a), 18.f);
+            if (!md) r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.18f * a), 18.f, 1.5f);
+            const float pad = 10.f, cw = (card.width - pad * 3.f) * 0.5f, ch = (card.height - pad * 3.f) * 0.5f;
+            int shown = 0;
+            for (const Game& g : page) {
+                if (shown == 4) break;
+                if (!filed(f, idText(g.id))) continue;
+                cover(g, {card.x + pad + (cw + pad) * static_cast<float>(shown % 2), card.y + pad + (ch + pad) * static_cast<float>(shown / 2), cw, ch},
+                      8.f);
+                ++shown;
+            }
+        } else {
+            const Game& g = page[(size_t)item.game];
+            name = g.name;
+            if (!cover(g, card, 18.f)) {
+                const std::string label = fit(m_fBody, g.name, card.width - 16.f, 0.8f);
+                textMid(r, m_fBody, label, card.x + (card.width - measured(m_fBody, label).x * 0.8f) * 0.5f, card.y + card.height * 0.5f,
+                        kMuted.withAlpha(a), 0.8f);
+            }
         }
-        const bool chosen = i == sel();
+        const bool chosen = k == m_gridPos;
         if (chosen) cardRing(r, card, accent(ring * a), md);
-        const std::string name = fit(m_fBody, g.name, card.width, 0.8f);
-        textMid(r, m_fBody, name, card.x + (card.width - measured(m_fBody, name).x * 0.8f) * 0.5f, card.y + card.height + 18.f,
+        const std::string label = fit(m_fBody, name, card.width, 0.8f);
+        textMid(r, m_fBody, label, card.x + (card.width - measured(m_fBody, label).x * 0.8f) * 0.5f, card.y + card.height + 18.f,
                 (chosen ? ink : quiet).withAlpha(a), 0.8f);
     }
     r.popClipRect();
-    if (page.empty()) textMid(r, m_fBody, tr("Nothing on this page yet"), kGridX, 200.f + dy, quiet.withAlpha(a));
-    drawHints(r, kGridX + kGridW, 690.f, {{"A", "Play"}, {"L R", "Pages"}, {"B", "Back"}}, a);
+    if (items.empty()) textMid(r, m_fBody, tr("Nothing here yet"), kGridX, 200.f + dy, quiet.withAlpha(a));
+    if (inFolder) drawHints(r, kGridX + kGridW, 690.f, {{"A", "Play"}, {"+", "Folders"}, {"B", "Back"}}, a);
+    else drawHints(r, kGridX + kGridW, 690.f, {{"A", "Open"}, {"+", "Folders"}, {"L R", "Pages"}, {"B", "Back"}}, a);
 }
 
 void CardsActivity::openPagePicker() {
