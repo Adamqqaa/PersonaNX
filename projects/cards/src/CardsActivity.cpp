@@ -261,6 +261,18 @@ std::string playTime(std::uint64_t seconds) {
     return trf("{h}h {m}m", {std::to_string(h), std::to_string(m % 60)});
 }
 
+// The version to show: "v2.1" (the build writes it from VERSION), else the build number.
+std::string shownVersion() {
+    std::string v;
+    if (FILE* f = std::fopen("sdmc:/switch/CardsNX/homenx-version.txt", "r")) {
+        char line[24] = {};
+        if (std::fgets(line, sizeof(line), f)) v = line;
+        std::fclose(f);
+    }
+    while (!v.empty() && (v.back() == '\n' || v.back() == '\r' || v.back() == ' ')) v.pop_back();
+    return v.size() > 1 && v[0] == 'v' ? v : std::string(HOMENX_BUILD);
+}
+
 std::string lastPlayed(std::uint64_t at) {
     if (at == 0) return tr("Never played");
     const std::uint64_t now = static_cast<std::uint64_t>(std::time(nullptr));
@@ -1765,7 +1777,8 @@ void CardsActivity::takeArt() {
         }
         if (d.rgba.empty()) { // nothing came (the network not up yet?): asked again in a while
             if (asked) *asked = false;
-            it->second.retryAt = m_time + (m_time < 10.f ? 2.f : 15.f);
+            it->second.retryAt = m_time + (d.id == selected ? 1.f : m_time < 10.f ? 2.f : 15.f);
+            if (d.id == selected) m_retryIn = std::min(m_retryIn, 1.1f);
             continue;
         }
         if (d.what == kBackground && it->second.bg) continue;
@@ -1780,6 +1793,7 @@ void CardsActivity::takeArt() {
         if (!reserveArtwork(needed)) {
             if (asked) *asked = false;
             it->second.retryAt = m_time + 0.5f;
+            if (d.id == selected) m_retryIn = std::min(m_retryIn, 0.6f); // (room is made a picture at a time)
             continue;
         }
         const auto uploadStart = armGetSystemTick();
@@ -8351,7 +8365,7 @@ void CardsActivity::buildSettings() {
     m_updateInstalled = switchu::manager::ReleaseUpdater::installedVersion(); // (a file: not every frame)
     updates.rows.push_back(info("Installed", [this]() { return m_updateInstalled; }));
 #else
-    updates.rows.push_back(info("CardsNX", []() { return std::string(HOMENX_BUILD); }));
+    updates.rows.push_back(info("CardsNX", []() { return shownVersion(); }));
 #endif
     MenuItem upd = action("HomeNX updates", [this]() {
 #ifdef SWITCHU_MENU
@@ -8390,7 +8404,7 @@ void CardsActivity::buildSettings() {
     m_sheet.push_back(std::move(updates));
 
     Section about{"About", "dots", {}};
-    about.rows.push_back(info("CardsNX", []() { return std::string(HOMENX_BUILD); }));
+    about.rows.push_back(info("CardsNX", []() { return shownVersion(); }));
     about.rows.push_back(info("System version", [this]() { return m_console.firmware.empty() ? std::string("-") : m_console.firmware; }));
     about.rows.push_back(info("Atmosphere", [this]() { return m_console.atmosphere.empty() ? std::string("-") : m_console.atmosphere; }));
     about.rows.push_back(info("Games", [this]() { return std::to_string(m_pages[kGames].size()); }));
@@ -11775,9 +11789,10 @@ void CardsActivity::drawCards(nxui::Renderer& r) {
         if (artIn < 1.f && !thumbTex) {
             r.drawRoundedRect(card, nxui::Color(0.28f, 0.31f, 0.40f, 0.85f * alpha), kCardRadius);
             if (landed) {
-                const std::string name = fit(m_fLabel, g.name, card.width - 28.f, 0.9f);
-                textMid(r, m_fLabel, name, card.x + (card.width - measured(m_fLabel, name).x * 0.9f) * 0.5f,
-                        card.y + card.height * 0.5f, kMuted.withAlpha(alpha * (1.f - artIn)), 0.9f);
+                const float ts = 0.9f * card.width / kCardW;
+                const std::string name = fit(m_fLabel, g.name, kCardW - 28.f, 0.9f);
+                textMid(r, m_fLabel, name, card.x + (card.width - measured(m_fLabel, name).x * ts) * 0.5f,
+                        card.y + card.height * 0.5f, kMuted.withAlpha(alpha * (1.f - artIn)), ts);
             }
         }
         if (tex) {
@@ -11855,16 +11870,16 @@ void CardsActivity::drawCardExtras(nxui::Renderer& r) {
                 r.drawRoundedRect(iconRect, nxui::Color(1.f, 1.f, 1.f, 0.08f * alpha), 34.f);
             }
             if (landed) {
-                const float ns = fitScale(m_fLabel, g.name, (card.width - 24.f) / sc) * sc;
-                const std::string name = fit(m_fLabel, g.name, card.width - 24.f, ns);
+                const float ts = card.width / kCardW, fitted = fitScale(m_fLabel, g.name, kCardW - 24.f), ns = fitted * ts;
+                const std::string name = fit(m_fLabel, g.name, kCardW - 24.f, fitted);
                 r.drawText(name, {card.x + (card.width - measured(m_fLabel, name).x * ns) * 0.5f, iconRect.y + side + 26.f * sc},
                            &m_fLabel, kWhite.withAlpha(alpha), ns);
                 const std::string about = !g.action.empty() ? g.author
                                         : g.path.empty() ? lastPlayed(g.lastPlayed) // installed: a forwarder, a game without a cover
                                         : !g.author.empty() ? g.author : tr("Homebrew");
-                const std::string by = fit(m_fBody, about, card.width - 28.f, sc);
-                r.drawText(by, {card.x + (card.width - measured(m_fBody, by).x * sc) * 0.5f, iconRect.y + side + 58.f * sc}, &m_fBody,
-                           kMuted.withAlpha(alpha), sc);
+                const std::string by = fit(m_fBody, about, kCardW - 28.f, 1.f);
+                r.drawText(by, {card.x + (card.width - measured(m_fBody, by).x * ts) * 0.5f, iconRect.y + side + 58.f * sc}, &m_fBody,
+                           kMuted.withAlpha(alpha), ts);
             }
             if (!m3()) r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.20f * alpha), kCardRadius, 1.5f);
             if (nroUpdate(g)) { // a newer version: a green "Update" tag in the corner

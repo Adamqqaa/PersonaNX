@@ -535,18 +535,17 @@ inline void dropFrames() {
 }
 
 inline void screenFunc(void*) {
-    GrcdService grcd{};
     u8* buf = static_cast<u8*>(nlMalloc(kFrameMax));
-    Result rc = buf ? grcdServiceOpen(&grcd) : MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    Result rc = buf ? grcdInitialize() : MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
     const bool open = R_SUCCEEDED(rc);
-    if (open) rc = grcdServiceBegin(&grcd);
+    if (open) rc = grcdBegin();
     if (R_FAILED(rc)) g_screenError.store(rc);
     std::vector<u8> sps, pps; // (the last ones: a keyframe without them gets them, so the phone can start there)
     bool waitKey = true;
     while (R_SUCCEEDED(rc) && g_screenWanted.load() && g_run.load()) {
         u32 size = 0, frames = 0;
         u64 at = 0;
-        if (R_FAILED(grcdServiceTransfer(&grcd, GrcStream_Video, buf, kFrameMax, &frames, &size, &at)) || !size || size > kFrameMax) {
+        if (R_FAILED(grcdTransfer(GrcStream_Video, buf, kFrameMax, &frames, &size, &at)) || !size || size > kFrameMax) {
             svcSleepThread(50'000'000ULL);
             continue;
         }
@@ -593,7 +592,7 @@ inline void screenFunc(void*) {
         waitKey = false;
         g_frames.push_back({out, n});
     }
-    if (open) grcdServiceClose(&grcd);
+    if (open) grcdExit();
     nlFree(buf);
     g_screenRunning.store(false);
 }
