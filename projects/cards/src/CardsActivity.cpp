@@ -108,8 +108,8 @@ const nxui::Color kCrimsonPaper(kCrimsonPaperRgba);
 const nxui::Rect kCrimsonRail{48.f, 512.f, 1184.f, 156.f};
 const nxui::Rect kCrimsonPoster{875.f, 113.f, 256.f, 363.f};
 const nxui::Rect kCrimsonActions[]{
-    {96.f, 380.f, 285.f, 70.f}, {390.f, 404.f, 163.f, 50.f},
-    {563.f, 384.f, 151.f, 50.f}, {728.f, 397.f, 64.f, 52.f}
+    {96.f, 380.f, 285.f, 70.f}, {390.f, 404.f, 184.f, 50.f},
+    {584.f, 384.f, 151.f, 50.f}, {749.f, 397.f, 64.f, 52.f}
 };
 
 void drawSlantedPanel(nxui::Renderer& r, const nxui::Rect& box, float slant, const nxui::Color& color) {
@@ -12574,13 +12574,16 @@ void CardsActivity::drawCrimsonPanel(nxui::Renderer& r, float a) {
     const float lead = 28.f * direction * (1.f - detail);
     const float pageAlpha = a * easeOut(m_pageIn);
     const float hit = 1.f - detail; // 1 right after a change: the screen gets its "pop"
-    const std::string section = fit(m_fLabel, pageName(m_page), 280.f);
-    const float badgeWidth = measured(m_fLabel, section).x + 84.f;
+    nxui::Font& sectionFont = crimsonHeadline();
+    const float sectionScale = std::min(22.f / static_cast<float>(sectionFont.ptSize()),
+                                        fitScale(sectionFont, pageName(m_page), 280.f, 0.25f));
+    const std::string section = fit(sectionFont, pageName(m_page), 280.f, sectionScale);
+    const float badgeWidth = measured(sectionFont, section).x * sectionScale + 84.f;
     // A black tab with a red rim, a white bar and the page number: P5R marks its sections this way.
     drawCrimsonCut(r, {83.f, 113.f + y, badgeWidth, 45.f}, -8.f, kCrimsonRed.withAlpha(pageAlpha));
     drawCrimsonCut(r, {87.f, 116.f + y, badgeWidth - 7.f, 39.f}, -8.f, kCrimsonInk.withAlpha(pageAlpha));
     r.drawRect({89.f, 121.f + y, 5.f, 29.f}, kCrimsonPaper.withAlpha(pageAlpha));
-    textMid(r, m_fLabel, section, 108.f, 132.f + y, kCrimsonPaper.withAlpha(pageAlpha));
+    textMid(r, sectionFont, section, 108.f, 132.f + y, kCrimsonPaper.withAlpha(pageAlpha), sectionScale);
     const std::string pageNo = (m_page + 1 < 10 ? "0" : "") + std::to_string(m_page + 1);
     drawCrimsonTab(r, m_fPill, pageNo, 83.f + badgeWidth + 10.f, 135.f + y, 26.f, pageAlpha, 7.f);
 
@@ -12683,10 +12686,10 @@ void CardsActivity::drawCrimsonPanel(nxui::Renderer& r, float a) {
         drawCrimsonCut(r, {plate.x - 13.f, plate.y + 4.f, 9.f, plate.height - 8.f}, tilt, kCrimsonRed.withAlpha(a));
         const auto center = box.center();
         if (slot < 3) {
-            nxui::Font& font = slot == 0 && m_crimsonHeadline.ptSize() > 0 ? m_crimsonHeadline
-                               : slot == 0 ? m_fTitle : m_fPlay;
-            const float titleScale = slot == 0 ? 33.f / static_cast<float>(font.ptSize())
-                                     : fitScale(font, labels[slot], box.width - 58.f, 0.65f);
+            nxui::Font& font = crimsonHeadline();
+            const float maxPt = slot == 0 ? 33.f : 23.f;
+            const float titleScale = std::min(maxPt / static_cast<float>(font.ptSize()),
+                                              fitScale(font, labels[slot], box.width - 58.f, 0.22f));
             const auto label = fit(font, labels[slot], box.width - 53.f, titleScale);
             const float textWidth = measured(font, label).x * titleScale;
             const float gx = center.x - textWidth * 0.5f - 12.f;
