@@ -1,6 +1,4 @@
-﻿# P5R — Persona 5 Royal for Nintendo Switch
-
-A home menu replacement in the style of Persona 5 Royal, built on [CardsNX](https://github.com/ad3333m/CardsNX).
+# P5R — Persona 5 Royal for Nintendo Switch
 
 ![P5R on a Switch](docs/p5r/screenshot.jpg)
 
@@ -9,34 +7,55 @@ A home menu replacement in the style of Persona 5 Royal, built on [CardsNX](http
 ### What you need
 
 - A Nintendo Switch with Atmosphère (UltraNX or any build that boots an emuMMC profile).
-- A microSD card, 150 MB free.
-- A PC to copy the files.
+- 150 MB free on the microSD.
+- `P5R-HOME.zip` from [Releases](https://github.com/Adamqqaa/PersonaNX/releases).
+- A PC. A USB-C cable, or Wi-Fi, or a card reader — any one of them.
 
-### Install
+### Install — pick any of the three ways
 
-1. Power the console off completely (hold the power button, don't use sleep).
-2. Take the microSD out and connect it to your PC.
-3. Download `P5R-HOME.zip` from [Releases](https://github.com/Adamqqaa/PersonaNX/releases) and open it.
-4. Copy the three folders from the archive — `atmosphere`, `config` and `switch` — to the root of the card.
-   If the card already has a `switch/CardsNX` folder from an older P5R build, remove it first.
-5. Put the card back and boot the console. Start your usual emuMMC profile.
+**A. Over USB from the console (MTP). Nothing to take apart.**
 
-The menu opens by itself at boot. Press **HOME** in a game to come back to it.
+1. Boot the console and press **HOME**.
+2. Open **Settings → Console → Connect to a computer**.
+3. Plug the Switch into the PC with a USB-C cable that carries data.
+4. The console shows up on the PC as **Switch → SD Card**.
+5. Copy `atmosphere`, `config` and `switch` from the archive into the card root.
+   If there is a `switch/CardsNX` from an older P5R build, delete that folder first.
+6. Reboot the console.
 
-### Sound and music
+**B. Over Wi-Fi (FTP).**
 
-- Menu sounds: **Settings → Sound**.
-- Background music: the **note** icon on the home screen.
+1. Launch any FTP server on the console — `ftpd` or `sys-ftpd` from hbmenu.
+2. Connect from the PC (FileZilla, WinSCP, Explorer): `ftp://<console IP>`, port `5000`, no login.
+3. Copy the same three folders into the card root, replacing what is there.
+4. Reboot the console.
+
+**C. With a card reader. The console stays off.**
+
+1. Power the console off completely (hold the power button — not sleep).
+2. Take the microSD out and connect it to the PC.
+3. Copy the three folders into the card root.
+4. Put the card back and boot.
+
+### After installing
+
+A reboot is needed with any of the three ways: the menu is loaded once, at boot.
+In a game, **HOME** brings it back.
+
+### Upgrading from an older P5R build
+
+Delete `switch/CardsNX` before copying, then copy everything as usual.
+Over MTP: right-click → Delete. Over FTP: delete the folder. Card reader: on the PC.
 
 ### Rollback to the stock menu
 
 - **NXToggle → Disable**, then reboot. `Enable` turns P5R on again.
-- Or, with the console off, move `atmosphere/contents/0100000000001000` from the card to your PC.
+- Or, with the console off, move `atmosphere/contents/0100000000001000` from the card to the PC.
 
 ### If you get a black screen
 
 1. Hold the power button for about 12 seconds to turn the console off.
-2. Remove the microSD and move `atmosphere/contents/0100000000001000` to your PC.
+2. Remove the microSD and move `atmosphere/contents/0100000000001000` to the PC.
 3. Boot the console — the stock menu comes back.
 
 ---
@@ -46,24 +65,45 @@ The menu opens by itself at boot. Press **HOME** in a game to come back to it.
 ### Что нужно
 
 - Nintendo Switch с Atmosphère (UltraNX или любая сборка, которая запускает профиль emuMMC).
-- microSD, свободно 150 МБ.
-- Компьютер, чтобы скопировать файлы.
+- 150 МБ свободного места на microSD.
+- `P5R-HOME.zip` из [релизов](https://github.com/Adamqqaa/PersonaNX/releases).
+- Компьютер. Кабель USB-C, или Wi-Fi, или картридер — что-то одно.
 
-### Установка
+### Установка — выбери любой из трёх способов
 
-1. Полностью выключи консоль (зажми кнопку питания, не сон).
+**A. По USB прямо с консоли (MTP). Разбирать ничего не нужно.**
+
+1. Включи консоль и нажми **HOME**.
+2. Открой **Настройки → Консоль → Connect to a computer**.
+3. Подключи Switch к компьютеру кабелем USB-C, который передаёт данные.
+4. На компьютере консоль появится как **Switch → SD Card**.
+5. Скопируй `atmosphere`, `config` и `switch` из архива в корень карты.
+   Если там уже есть `switch/CardsNX` от старой сборки P5R, сначала удали эту папку.
+6. Перезагрузи консоль.
+
+**B. По Wi-Fi (FTP).**
+
+1. Запусти на консоли любой FTP-сервер — `ftpd` или `sys-ftpd` из hbmenu.
+2. Подключись с компьютера (FileZilla, WinSCP, проводник): `ftp://<IP консоли>`, порт `5000`, без логина.
+3. Скопируй те же три папки в корень карты с заменой файлов.
+4. Перезагрузи консоль.
+
+**C. Через картридер. Консоль выключена.**
+
+1. Полностью выключи консоль (зажми кнопку питания — не сон).
 2. Достань microSD и подключи её к компьютеру.
-3. Скачай `P5R-HOME.zip` из [релизов](https://github.com/Adamqqaa/PersonaNX/releases) и открой архив.
-4. Скопируй три папки из архива — `atmosphere`, `config` и `switch` — в корень карты.
-   Если на карте уже есть папка `switch/CardsNX` от старой сборки P5R, сначала удали её.
-5. Вставь карту обратно и включи консоль. Запусти свой обычный профиль emuMMC.
+3. Скопируй три папки в корень карты.
+4. Вставь карту обратно и включи консоль.
 
-Меню откроется само при загрузке. Из игры возвращает кнопка **HOME**.
+### После установки
 
-### Звук и музыка
+Перезагрузка нужна при любом способе: меню загружается один раз, при старте.
+Из игры возвращает кнопка **HOME**.
 
-- Звуки меню: **Настройки → Звук**.
-- Фоновая музыка: значок **ноты** на главном экране.
+### Обновление поверх старой сборки P5R
+
+Перед копированием удали `switch/CardsNX`, дальше как обычно.
+По MTP: правая кнопка → Удалить. По FTP: удалить папку. Через картридер: на компьютере.
 
 ### Возврат к штатному меню
 
@@ -80,5 +120,3 @@ The menu opens by itself at boot. Press **HOME** in a game to come back to it.
 
 Persona 5 Royal is a trademark of Atlus. This is a fan-made look-alike: no game assets are included.
 CardsNX is licensed under GPL-3.0.
-
-
