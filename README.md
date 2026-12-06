@@ -1,5 +1,18 @@
 # CardsNX
 
+> ### This fork: **P5R** — Persona 5 Royal theme
+>
+> CardsNX redrawn after *Persona 5 Royal*: crimson and ink cut plates, a poster for the chosen game,
+> a compact cover rail, nine themed Nintendo icons and three menu cues. One style, no picker.
+>
+> [**What changed**](P5R.md) · [**Download P5R HOME**](https://github.com/Adamqqaa/CardsNX/releases/tag/v1.0-p5r) · [Install guide](docs/p5r/INSTALL.md)
+>
+> ![P5R](docs/p5r/preview.png)
+>
+> *Below is the original CardsNX README.*
+
+---
+
 A new HOME menu for modded Switch consoles: your games as big box-art cards, with Discord, the Album, music,
 News and a companion app on your phone one button away. It's free and open source (GPL-3.0).
 
