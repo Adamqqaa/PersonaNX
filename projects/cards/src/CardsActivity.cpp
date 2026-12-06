@@ -164,6 +164,33 @@ void drawCrimsonPosterFrame(nxui::Renderer& r, const nxui::Rect& poster, float a
     r.drawRect(poster, kCrimsonInk.withAlpha(a));
 }
 
+// P5R's comic energy: rays cutting out of the poster, a stencil number, a black tab on a plate.
+void drawCrimsonRays(nxui::Renderer& r, const nxui::Vec2& at, float radius, float alpha, int count = 16) {
+    if (alpha <= 0.002f) return;
+    for (int i = 0; i < count; ++i) {
+        const float a0 = 6.2831853f / static_cast<float>(count) * static_cast<float>(i);
+        const float a1 = a0 + 0.035f + 0.02f * static_cast<float>(i % 3);
+        const nxui::Vec2 near{at.x + radius * 0.30f * std::cos(a0), at.y + radius * 0.30f * std::sin(a0)};
+        const nxui::Vec2 far{at.x + radius * std::cos(a0), at.y + radius * std::sin(a0)};
+        const nxui::Vec2 farB{at.x + radius * std::cos(a1), at.y + radius * std::sin(a1)};
+        r.drawConvexPolygon({near, far, farB}, (i % 2 ? kCrimsonInk : kCrimsonPaper).withAlpha(alpha));
+    }
+}
+
+// Three pinstripes running along the bottom band, the way P5R rules its black shapes.
+void drawCrimsonPinstripes(nxui::Renderer& r, const nxui::Rect& band, float alpha) {
+    if (alpha <= 0.002f) return;
+    r.pushClipRect(band);
+    for (int i = 0; i < 3; ++i) {
+        const float y = band.y + band.height * (0.74f + 0.055f * static_cast<float>(i));
+        const float drop = 22.f + 5.f * static_cast<float>(i);
+        r.drawConvexPolygon({{band.x, y}, {band.x + band.width, y - drop},
+                             {band.x + band.width, y - drop + 1.6f}, {band.x, y + 1.6f}},
+                            kCrimsonPaper.withAlpha(alpha * (0.75f - 0.18f * static_cast<float>(i))));
+    }
+    r.popClipRect();
+}
+
 void drawCrimsonBackdrop(nxui::Renderer& r, const nxui::Rect& box, float haze, float offset, float alpha) {
     const auto at = [&](float x, float y) {
         return nxui::Vec2{box.x + box.width * x, box.y + box.height * y};
@@ -171,6 +198,8 @@ void drawCrimsonBackdrop(nxui::Renderer& r, const nxui::Rect& box, float haze, f
     const nxui::Color ink = kCrimsonInk.withAlpha(alpha);
     const nxui::Color paper = kCrimsonPaper.withAlpha(alpha);
     r.drawRect(box, kCrimsonRed.withAlpha(haze * alpha));
+    drawCrimsonRays(r, {box.x + box.width * (0.80f + offset), box.y + box.height * 0.42f},
+                    box.width * 0.46f, 0.13f * alpha, 18);
     const nxui::Vec2 poster = at(0.82f + offset, 0.43f);
     r.drawConvexPolygon({at(1.f, 0.10f), at(1.f, 0.26f), poster}, ink);
     r.drawConvexPolygon({at(1.f, 0.38f), at(1.f, 0.42f), poster}, paper);
@@ -179,6 +208,7 @@ void drawCrimsonBackdrop(nxui::Renderer& r, const nxui::Rect& box, float haze, f
     r.drawConvexPolygon({at(0.f, 0.23f), at(0.65f + offset, 0.12f), at(0.53f, 0.60f), at(0.f, 0.65f)}, ink);
     r.drawConvexPolygon({at(0.f, 0.62f), at(0.67f, 0.68f), at(0.f, 0.69f)}, paper);
     r.drawConvexPolygon({at(0.f, 0.69f), at(1.f, 0.73f), at(1.f, 1.f), at(0.f, 1.f)}, ink);
+    drawCrimsonPinstripes(r, {box.x, box.y + box.height * 0.69f, box.width, box.height * 0.31f}, 0.30f * alpha);
     for (int row = 0; row < 9; ++row) {
         const float y = 0.23f + 0.035f * static_cast<float>(row);
         for (int column = 0; column < 9; ++column) {
@@ -191,7 +221,6 @@ void drawCrimsonBackdrop(nxui::Renderer& r, const nxui::Rect& box, float haze, f
 }
 
 const char* const kPageNames[] = {"Games", "Homebrew", "Nintendo", "Media"};
-
 // The Media page: the media apps Adam made, found by name; the ones with a
 // public release can be downloaded from their card when they're not there.
 struct MediaApp {
@@ -335,6 +364,16 @@ std::string plain(std::string s) {
     for (size_t i = 0; i < s.size(); ++i)
         if (static_cast<unsigned char>(s[i]) >= 0xF3) s.erase(i--, 4);
     return s;
+}
+
+// A small black tab with white letters: "01", the page, the count.
+void drawCrimsonTab(nxui::Renderer& r, nxui::Font& font, const std::string& text, float x, float cy,
+                    float height, float alpha, float tilt = -8.f) {
+    const float w = measured(font, text).x + 20.f;
+    const nxui::Rect plate{x, cy - height * 0.5f, w, height};
+    drawCrimsonCut(r, {plate.x - 4.f, plate.y + 4.f, plate.width + 8.f, plate.height}, tilt, kCrimsonRed.withAlpha(alpha));
+    drawCrimsonCut(r, plate, tilt, kCrimsonInk.withAlpha(alpha));
+    textMid(r, font, text, x + 10.f, cy + tilt * 0.35f, kCrimsonPaper.withAlpha(alpha));
 }
 
 std::string lower(std::string s) {
@@ -11749,7 +11788,9 @@ void CardsActivity::glassCircle(nxui::Renderer& r, float cx, float cy, float d, 
     if (crimson() && !m_keepGlass) {
         const nxui::Rect box{cx - 0.36f * d, cy - 0.30f * d, 0.72f * d, 0.60f * d};
         const float motion = focused && m_settings.motion ? std::sin(m_decoTime * 4.f) : 0.f;
-        drawCrimsonButtonPlate(r, box, box.expanded(2.f), -7.f,
+        // Each button sits at its own little angle, the way P5R pastes its scraps down.
+        const float tilt = -7.f + 2.5f * std::sin(cx * 0.021f + cy * 0.013f);
+        drawCrimsonButtonPlate(r, box, box.expanded(2.f), tilt,
                                (focused ? kCrimsonPaper : kCrimsonInk).withAlpha(a),
                                (focused ? kCrimsonRed : kCrimsonPaper).withAlpha(a), motion);
         if (*name) icon(r, name, cx, cy - 3.f, iconSize * 0.76f, (focused ? kCrimsonInk : kCrimsonPaper).withAlpha(a));
@@ -12456,10 +12497,13 @@ void CardsActivity::drawCrimsonCards(nxui::Renderer& r) {
         const bool focused = currentCard && m_zone == Zone::Cards;
         const float pressAmount = m_pressZone == 1 && m_pressIndex == i ? std::sin(clamp01(m_pressT) * 3.14159f) : 0.f;
         box = scaled(box, 1.f - 0.065f * pressAmount);
+        if (currentCard) box = scaled(box, 1.f + 0.05f * (1.f - easeOut(m_detailIn)));
         if (selected > 0.01f) {
             const auto paper = kCrimsonPaper.withAlpha((focused ? 1.f : 0.72f) * selected * alpha);
             drawCrimsonCut(r, box.expanded(6.f), -7.f, kCrimsonRed.withAlpha(selected * alpha));
             r.drawRect(box.expanded(3.f), paper);
+        } else { // every other cover sits on a scrap of black paper, tilted a little either way
+            drawCrimsonCut(r, box.expanded(1.5f), (i % 2 ? 3.f : -3.f), kCrimsonInk.withAlpha(0.30f * alpha));
         }
         drawCrimsonCover(r, game, box, alpha);
         if (!currentCard)
@@ -12514,9 +12558,10 @@ void CardsActivity::drawCrimsonHeading(nxui::Renderer& r, const std::string& tit
     const auto label = fit(font, title, room, scale);
     const nxui::Rect plate{x, cy - 22.f, pad + measured(font, label).x * scale + 23.f, 44.f};
     drawCrimsonCut(r, {plate.x - 6.f, plate.y + 5.f, plate.width + 12.f, plate.height}, -6.f, kCrimsonRed.withAlpha(alpha));
-    drawCrimsonCut(r, plate, -6.f, kCrimsonPaper.withAlpha(alpha));
-    if (glyph) icon(r, glyph, x + 27.f, cy - 2.f, 22.f, kCrimsonInk.withAlpha(alpha));
-    textMid(r, font, label, x + pad, cy - 2.f, kCrimsonInk.withAlpha(alpha), scale);
+    drawCrimsonCut(r, plate.expanded(-1.f), -6.f, kCrimsonInk.withAlpha(alpha));
+    r.drawRect({plate.x + 4.f, plate.y + 5.f, 4.f, plate.height - 10.f}, kCrimsonPaper.withAlpha(alpha));
+    if (glyph) icon(r, glyph, x + 27.f, cy - 2.f, 22.f, kCrimsonPaper.withAlpha(alpha));
+    textMid(r, font, label, x + pad, cy - 2.f, kCrimsonPaper.withAlpha(alpha), scale);
 }
 
 void CardsActivity::drawCrimsonPanel(nxui::Renderer& r, float a) {
@@ -12528,17 +12573,34 @@ void CardsActivity::drawCrimsonPanel(nxui::Renderer& r, float a) {
     const float y = 24.f * (1.f - a);
     const float lead = 28.f * direction * (1.f - detail);
     const float pageAlpha = a * easeOut(m_pageIn);
+    const float hit = 1.f - detail; // 1 right after a change: the screen gets its "pop"
     const std::string section = fit(m_fLabel, pageName(m_page), 280.f);
-    const float badgeWidth = measured(m_fLabel, section).x + 56.f;
-    drawCrimsonCut(r, {83.f, 113.f + y, badgeWidth, 45.f}, -8.f, kCrimsonPaper.withAlpha(pageAlpha));
-    textMid(r, m_fLabel, section, 105.f, 132.f + y, kCrimsonInk.withAlpha(pageAlpha));
+    const float badgeWidth = measured(m_fLabel, section).x + 84.f;
+    // A black tab with a red rim, a white bar and the page number: P5R marks its sections this way.
+    drawCrimsonCut(r, {83.f, 113.f + y, badgeWidth, 45.f}, -8.f, kCrimsonRed.withAlpha(pageAlpha));
+    drawCrimsonCut(r, {87.f, 116.f + y, badgeWidth - 7.f, 39.f}, -8.f, kCrimsonInk.withAlpha(pageAlpha));
+    r.drawRect({89.f, 121.f + y, 5.f, 29.f}, kCrimsonPaper.withAlpha(pageAlpha));
+    textMid(r, m_fLabel, section, 108.f, 132.f + y, kCrimsonPaper.withAlpha(pageAlpha));
+    const std::string pageNo = (m_page + 1 < 10 ? "0" : "") + std::to_string(m_page + 1);
+    drawCrimsonTab(r, m_fPill, pageNo, 83.f + badgeWidth + 10.f, 135.f + y, 26.f, pageAlpha, 7.f);
 
     if (game) {
         auto poster = kCrimsonPoster;
         poster.x += lead * 1.15f;
         poster.y += y + 12.f * (1.f - detail);
+        drawCrimsonRays(r, poster.center(), poster.width * 1.35f, (0.10f + 0.16f * hit) * pageAlpha, 14);
         drawCrimsonPosterFrame(r, poster, pageAlpha);
         drawCrimsonCover(r, *game, poster, pageAlpha);
+        // Photo corners: four cut triangles holding the poster, a P5R scrapbook tell.
+        const float corner = 20.f;
+        r.drawConvexPolygon({{poster.x - 4.f, poster.y - 4.f}, {poster.x + corner, poster.y - 4.f},
+                             {poster.x - 4.f, poster.y + corner}}, kCrimsonRed.withAlpha(pageAlpha));
+        r.drawConvexPolygon({{poster.right() + 4.f, poster.y - 4.f}, {poster.right() - corner, poster.y - 4.f},
+                             {poster.right() + 4.f, poster.y + corner}}, kCrimsonRed.withAlpha(pageAlpha));
+        r.drawConvexPolygon({{poster.x - 4.f, poster.bottom() + 4.f}, {poster.x + corner, poster.bottom() + 4.f},
+                             {poster.x - 4.f, poster.bottom() - corner}}, kCrimsonInk.withAlpha(pageAlpha));
+        r.drawConvexPolygon({{poster.right() + 4.f, poster.bottom() + 4.f}, {poster.right() - corner, poster.bottom() + 4.f},
+                             {poster.right() + 4.f, poster.bottom() - corner}}, kCrimsonInk.withAlpha(pageAlpha));
         if (detail < 1.f && m_detailIn > 0.f) {
             const float sweep = easeOut(m_detailIn) * (poster.width + 138.f);
             const float x = direction > 0.f ? poster.x - 100.f + sweep : poster.right() + 35.f - sweep;
@@ -12574,6 +12636,8 @@ void CardsActivity::drawCrimsonPanel(nxui::Renderer& r, float a) {
             const nxui::Rect under{strip.x - 13.f, strip.y + 10.f, strip.width + 28.f, strip.height};
             const float opacity = pageAlpha * (0.72f + 0.28f * detail);
             drawCrimsonCut(r, under, tilt * 0.70f, kCrimsonRed.withAlpha(opacity));
+            drawCrimsonCut(r, {strip.x - 5.f, strip.y + 6.f, strip.width + 11.f, strip.height}, tilt * 0.88f,
+                           kCrimsonInk.withAlpha(0.95f * opacity));
             drawCrimsonCut(r, strip, tilt, kCrimsonPaper.withAlpha(opacity));
             textMid(r, headline, fitted, strip.x + 29.f, cy + y + tilt * 0.42f, kCrimsonInk.withAlpha(opacity), scale);
         };
@@ -12615,6 +12679,8 @@ void CardsActivity::drawCrimsonPanel(nxui::Renderer& r, float a) {
         drawCrimsonButtonPlate(r, plate, shadow, tilt, face.withAlpha(a),
                                (!activePlay && (slot == 0 || focused) ? kCrimsonRed : kCrimsonPaper).withAlpha(a),
                                motion);
+        // The red cap on the left edge, the way P5R caps its menu strips.
+        drawCrimsonCut(r, {plate.x - 13.f, plate.y + 4.f, 9.f, plate.height - 8.f}, tilt, kCrimsonRed.withAlpha(a));
         const auto center = box.center();
         if (slot < 3) {
             nxui::Font& font = slot == 0 && m_crimsonHeadline.ptSize() > 0 ? m_crimsonHeadline
