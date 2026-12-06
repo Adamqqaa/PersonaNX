@@ -856,3 +856,42 @@ YouTube Music keeps playing when a game starts	YouTube Music sigue sonando al em
 Each game	Cada juego	Cada jogo	Каждая игра	Chaque jeu	Jedes Spiel	Ogni gioco	ゲームごと	每个游戏
 {n} of {total} earned	{n} de {total} conseguidos	{n} de {total} conquistados	Получено: {n} из {total}	{n} sur {total} obtenus	{n} von {total} erreicht	{n} di {total} ottenuti	{total}個中{n}個獲得	已获得 {n}/{total}
 Tabs	Pestañas	Abas	Вкладки	Onglets	Tabs	Schede	タブ	标签页
+Grid card			Карточка сетки					
+At the front			В начале					
+At the back			В конце					
+A card that opens the grid view			Карточка, открывающая вид сеткой					
+All cards			Все карточки					
+The grid view			Вид сеткой					
+Nothing here yet			Здесь пока пусто					
+Rename the folder			Переименовать папку					
+Delete the folder			Удалить папку					
+Take it out of the folder			Убрать из папки					
+A new folder with it			Создать папку с ней					
+The folder is gone. Its cards are still here.			Папка удалена. Карточки остались на месте.					
+Its name			Название					
+A new folder			Новая папка					
+24-hour			24-часовой					
+12-hour			12-часовой					
+Music player			Музыкальный плеер					
+Downloads can keep playing while you play a game.			Загруженная музыка продолжает играть во время игр.					
+Browse YouTube Music			Открыть YouTube Music					
+Downloads			Загрузки					
+Search YouTube Music			Поиск в YouTube Music					
+Song or artist			Трек или исполнитель					
+Save playlist			Сохранить плейлист					
+Playlist name			Название плейлиста					
+Add to queue			Добавить в очередь					
+Back to results			Назад к результатам					
+Ping			Пинг					
+Keyboard			Клавиатура					
+The Switch's keyboard: QWERTY, AZERTY or QWERTZ			Клавиатура Switch: QWERTY, AZERTY или QWERTZ					
+Newer versions of your .nro apps			Новые версии ваших .nro-программ					
+config/CardsNX/perf.log: slow frames and start-up times			config/CardsNX/perf.log: медленные кадры и время запуска					
+HomeNX Video is missing from this installation.			В этой установке отсутствует HomeNX Video.					
+Could not resume the suspended application.			Не удалось вернуться в приостановленное приложение.					
+Measured HOME memory			Замеренная память HOME					
+HomeNX could not reserve its measured minimum at startup.			HomeNX не удалось зарезервировать минимальный объём памяти при запуске.					
+What to do			Что делать					
+Continue to HOME			Перейти в HOME					
+Keep game open and use applet mode			Оставить игру открытой (режим апплета)					
+HomeNX measures the HOME resource pool; it cannot attribute memory to individual modules.			HomeNX измеряет общий пул памяти HOME и не может разделить её по отдельным модулям.					
