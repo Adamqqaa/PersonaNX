@@ -1,150 +1,82 @@
-# CardsNX
+# P5R — Persona 5 Royal for Nintendo Switch
 
-> ### This fork: **P5R** — Persona 5 Royal theme
->
-> CardsNX redrawn after *Persona 5 Royal*: crimson and ink cut plates, a poster for the chosen game,
-> a compact cover rail, nine themed Nintendo icons and three menu cues. One style, no picker.
->
-> [**What changed**](P5R.md) · [**Download P5R HOME**](https://github.com/Adamqqaa/CardsNX/releases/tag/v1.0-p5r) · [Install guide](docs/p5r/INSTALL.md)
->
-> ![P5R](docs/p5r/preview.png)
->
-> *Below is the original CardsNX README.*
+A home menu replacement in the style of Persona 5 Royal, built on [CardsNX](https://github.com/ad3333m/CardsNX).
+
+![P5R on a Switch](docs/p5r/screenshot.png)
+
+## English
+
+### What you need
+
+- A Nintendo Switch with Atmosphère (UltraNX or any build that boots an emuMMC profile).
+- A microSD card, 150 MB free.
+- A PC to copy the files.
+
+### Install
+
+1. Power the console off completely (hold the power button, don't use sleep).
+2. Take the microSD out and connect it to your PC.
+3. Download `P5R-HOME.zip` from [Releases](https://github.com/Adamqqaa/CardsNX/releases) and open it.
+4. Copy the three folders from the archive — `atmosphere`, `config` and `switch` — to the root of the card.
+   If the card already has a `switch/CardsNX` folder from an older P5R build, remove it first.
+5. Put the card back and boot the console. Start your usual emuMMC profile.
+
+The menu opens by itself at boot. Press **HOME** in a game to come back to it.
+
+### Sound and music
+
+- Menu sounds: **Settings → Sound**.
+- Background music: the **note** icon on the home screen.
+
+### Rollback to the stock menu
+
+- **NXToggle → Disable**, then reboot. `Enable` turns P5R on again.
+- Or, with the console off, move `atmosphere/contents/0100000000001000` from the card to your PC.
+
+### If you get a black screen
+
+1. Hold the power button for about 12 seconds to turn the console off.
+2. Remove the microSD and move `atmosphere/contents/0100000000001000` to your PC.
+3. Boot the console — the stock menu comes back.
 
 ---
 
-A new HOME menu for modded Switch consoles: your games as big box-art cards, with Discord, the Album, music,
-News and a companion app on your phone one button away. It's free and open source (GPL-3.0).
+## Русский
 
-Website: **[cardsnx.pages.dev](https://cardsnx.pages.dev)**
+### Что нужно
 
-![CardsNX on a Switch OLED](screenshots/cardsnx.jpg)
+- Nintendo Switch с Atmosphère (UltraNX или любая сборка, которая запускает профиль emuMMC).
+- microSD, свободно 150 МБ.
+- Компьютер, чтобы скопировать файлы.
 
-> CardsNX grew out of **HomeNX**, which has been discontinued. HomeNX's last version and its Wii U-style look
-> are in [ad3333m/HomeNX-Legacy](https://github.com/ad3333m/HomeNX-Legacy).
+### Установка
 
-## Downloads
+1. Полностью выключи консоль (зажми кнопку питания, не сон).
+2. Достань microSD и подключи её к компьютеру.
+3. Скачай `P5R-HOME.zip` из [релизов](https://github.com/Adamqqaa/CardsNX/releases) и открой архив.
+4. Скопируй три папки из архива — `atmosphere`, `config` и `switch` — в корень карты.
+   Если на карте уже есть папка `switch/CardsNX` от старой сборки P5R, сначала удали её.
+5. Вставь карту обратно и включи консоль. Запусти свой обычный профиль emuMMC.
 
-Everything is in the [latest release](https://github.com/ad3333m/CardsNX/releases/tag/latest).
+Меню откроется само при загрузке. Из игры возвращает кнопка **HOME**.
 
-| File | What it is |
-|---|---|
-| `HomeNX-full.zip` | Replaces the HOME menu with CardsNX. This is the one to install. Needs Atmosphère. (The name stays so older consoles keep updating.) |
-| `CardsNX.nro` | CardsNX as a normal app, opened from Sphaira or hbmenu. It changes nothing. |
-| `NXToggle.nro` | Turns CardsNX off and on, picks its style and layout, and installs updates. The zip installs it for you. |
+### Звук и музыка
 
-## Installing
+- Звуки меню: **Настройки → Звук**.
+- Фоновая музыка: значок **ноты** на главном экране.
 
-1. You need a Switch running Atmosphère.
-2. Extract `HomeNX-full.zip` to the root of the SD card. It adds the `atmosphere/` and `switch/` folders.
-3. Restart the console. CardsNX is now your HOME menu.
-4. Open **NXToggle** from your homebrew menu to turn CardsNX off and on, pick its style and layout, or check for
-   updates (it downloads and installs them on the console). If CardsNX isn't on the SD card, NXToggle installs it.
+### Возврат к штатному меню
 
-```
-sdmc:/
-├── atmosphere/contents/
-│   └── 0100000000001000/   CardsNX as HOME
-├── switch/
-│   ├── SwitchU/            its files
-│   ├── NXToggle/           on/off, look, updates
-│   └── CardsNX/            CardsNX as an app
-└── hbmenu.nro              the Loader (your old one is kept as hbmenu.nro.homenx-original)
-```
+- **NXToggle → Disable**, затем перезагрузка. `Enable` снова включает P5R.
+- Или при выключенной консоли перенеси `atmosphere/contents/0100000000001000` с карты на компьютер.
 
-**If the console stops at a black screen**, put the SD card in a computer and delete
-`atmosphere/contents/0100000000001000`. The normal HOME menu comes back.
+### Если чёрный экран
 
-## What's in it
+1. Зажми кнопку питания примерно на 12 секунд, чтобы выключить консоль.
+2. Достань microSD и перенеси `atmosphere/contents/0100000000001000` на компьютер.
+3. Включи консоль — вернётся штатное меню.
 
-- Your games are big box-art cards, with play time. The pages are Games, Homebrew, Nintendo and Media, plus
-  pages of your own. Either stick moves through them.
-- **Styles and layouts** (Settings > Look, or NXToggle): Default (frosted glass), Material 3 (a rail, round
-  shapes and the chosen game's colours), Soft (one dark surface, raised and pressed in) and Snow (black and white).
-  The layout is a row, or **Halo** with the chosen game big in the middle.
-- Cartridge badges are separate from the running-game indicator, including multi-game cards.
-  See [game-card detection and validation](docs/cards-game-card.md).
-- Art comes from SteamGridDB (add your own API key in Settings > Pictures) and GameTDB. Every game's pictures
-  download on their own and stay on the SD card, so the cards don't wait on the internet.
-- **+** on a card lets you:
-  - pick its card picture, background picture or title picture (**Y** searches SteamGridDB)
-  - rename it, move it to another page, put it on the panel button, or delete it
-- **X** asks whether to close the software that's open. **R** opens Quick Settings: music, volumes,
-  brightness, Airplane mode, Wi-Fi, Bluetooth and power.
-- The **Album** shows your screenshots and plays your videos, on the SD card or in the console's memory.
-- **Discord** is in HOME, and your status shows what you're playing. Sign in with a QR code or a token. Discord may
-  flag accounts that use third-party clients, so using it is at your own risk.
-- **Companion app** on your phone: what's playing, the battery, today's play time, start a game, and new
-  screenshots come to it by themselves.
-- **Achievements** with medals and points that build your level.
-- **News**, your **profile** with friend codes, **Nextendo** players online, and **Reboot to Hekate** in the
-  power menu.
-- **Bug reports** from Settings send your logs straight to the developer.
-- **The lock screen** shows when the console starts or wakes, with a picture and an optional password
-  (4 to 8 D-pad presses; forgot it? delete `config/HomeNX/lock_password` from the SD card).
-- **1080p when docked** is a setting. Every controller works, not only player 1.
-- Settings:
-  - **Home**: Ask who's playing, the panel button, pages, Look for new software
-  - **Look**: style, layout, one background picture for everything, the launch animation, TV resolution
-  - **Lock screen**, **Sound** (HOME music or YouTube Music), **Console**, **Pictures**
+---
 
-## YouTube Music and the music player
-
-- **YouTube Music** is built in: **Settings > Sound > Browse YouTube Music** to browse or search. Select a song to
-  play it while HOME is open, add it to the queue, or save it to Downloads. The player shows the queue beside the
-  controls and spins the current cover on the record label.
-- **Downloads** lists music downloaded through CardsNX or Switube. Start a downloaded track before launching a game
-  to keep it playing in the background.
-- **Play SD video** in the music browser plays an MP4, MKV or WebM from `/videos` (up to 1080p).
-- During a game, open Tesla or Ultrahand and select **HomeNX Music**. If YouTube Music is not enabled, choose
-  **Enable YouTube Music & reboot** in the music submenu. HomeNX saves the boot flag and requests a reboot; after
-  restarting, the overlay and HOME player share the same queue and volume.
-- In HOME, **Play** and **Add to queue** start the daemon's background media service on demand. Streaming
-  continues after closing the browser and while a game is running.
-- **Playlists**: in the music browser, **Save current queue as playlist**; open it from HOME or the overlay.
-- The YouTube Music client and background audio engine adapt source from
-  [Switube by dl3g0](https://github.com/dl3g0/Switube).
-
-On the Homebrew page, **+** on an installed NRO > **Open in applet mode**.
-
-## Building
-
-You need [devkitPro](https://devkitpro.org/wiki/Getting_Started) devkitA64 (CI uses the `devkitpro/devkita64`
-image), [xmake](https://xmake.io) and Python 3.
-
-```bash
-git clone --recursive https://github.com/ad3333m/CardsNX
-cd CardsNX
-```
-
-The apps (CardsNX.nro, NXToggle.nro and the rest):
-
-```bash
-xmake f -p cross -m release -a aarch64 --toolchain=devkita64 --homebrew=y
-xmake
-```
-
-The HOME menu replacement. The Loader is built into the menu, so build and embed it first:
-
-```bash
-xmake f -p cross -m release -a aarch64 --toolchain=devkita64
-xmake build HomeNX-Loader
-python3 tools/embed_loader.py build/cross/aarch64/release/HomeNX-Loader.nro projects/menu/src/generated/loader_nro.inc
-xmake
-```
-
-The output goes to `build/cross/aarch64/release/`.
-[`.github/workflows/switch.yml`](.github/workflows/switch.yml) does the rest: it bundles Sphaira, builds CardsNX's
-GameTDB index and packs the SD card layout into the zip.
-
-## Credits and legal
-- Special credit to LemoNX creator for giving main inspiration of design [Corando98]
-- [Cyan](https://github.com/cyanctl) for the lock screen, Discord token sign-in, the music player and the RAM fixes.
-- The code CardsNX builds on (it started from [SwitchU](https://github.com/PoloNX/SwitchU) by PoloNX), the apps it
-  includes and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- [Terms of use](TERMS.md) and [privacy](PRIVACY.md), also at
-  [cardsnx.pages.dev/legal](https://cardsnx.pages.dev/legal/).
-
-## License
-
-GPL-3.0: see [LICENSE](LICENSE). CardsNX is not affiliated with Nintendo. No games are provided.
+Persona 5 Royal is a trademark of Atlus. This is a fan-made look-alike: no game assets are included.
+CardsNX is licensed under GPL-3.0.
