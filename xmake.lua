@@ -455,7 +455,20 @@ target("CardsNX")
         os.mkdir(path.join(romfs_dir, "fonts"))
         os.mkdir(path.join(romfs_dir, "icons"))
         os.cp(path.join(os.projectdir(), "projects/cards/romfs/fonts/*.ttf"), path.join(romfs_dir, "fonts"))
+        os.cp(path.join(os.projectdir(), "projects/cards/romfs/fonts/OFL-Rubik.txt"), path.join(romfs_dir, "fonts"))
+        local music_dir = path.join(os.projectdir(), "projects/cards/romfs/music")
+        if os.isdir(music_dir) then
+            os.mkdir(path.join(romfs_dir, "music"))
+            for _, track in ipairs(os.files(path.join(music_dir, "*.mp3"))) do
+                os.cp(track, path.join(romfs_dir, "music"))
+            end
+        end
         os.cp(path.join(os.projectdir(), "projects/cards/romfs/icons/*.png"), path.join(romfs_dir, "icons"))
+        local sfx_dir = path.join(os.projectdir(), "projects/cards/romfs/sfx")
+        if os.isdir(sfx_dir) then -- P5R's three menu sounds (A, B, moving between rows)
+            os.mkdir(path.join(romfs_dir, "sfx"))
+            os.cp(path.join(sfx_dir, "*.wav"), path.join(romfs_dir, "sfx"))
+        end
         os.mkdir(path.join(romfs_dir, "certs"))
         os.cp(path.join(os.projectdir(), "projects/cards/romfs/certs/*.pem"), path.join(romfs_dir, "certs"))
         os.cp(path.join(os.projectdir(), "projects/cards/romfs/lang.tsv"), romfs_dir)

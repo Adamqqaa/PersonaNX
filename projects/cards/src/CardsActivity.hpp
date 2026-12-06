@@ -524,7 +524,6 @@ private:
     std::vector<MenuItem> m_introRows;   // its setup step: Settings' own rows
     int m_introRowSel = 0;
     std::vector<nxui::Rect> m_introHits; // what can be tapped (the style tiles, the setup rows)
-    void drawStylePreview(nxui::Renderer& r, const nxui::Rect& tile, int style, float a);
     void updateIntro(float dt);
     // Back from a game: its last picture, shrinking into its card as HOME appears.
     std::unique_ptr<nxui::Texture> m_returnTex;
@@ -637,15 +636,22 @@ private:
     void drawCardExtras(nxui::Renderer& r); // after the blur: glass cards, badges, the sheen
     void drawLaunch(nxui::Renderer& r);
     void drawPanel(nxui::Renderer& r, float a);
+    void drawCrimsonCover(nxui::Renderer& r, const Game& game, const nxui::Rect& box, float alpha);
+    void drawCrimsonCards(nxui::Renderer& r);
+    void drawCrimsonPanel(nxui::Renderer& r, float a);
+    nxui::Font& crimsonHeadline();
+    void drawCrimsonHeading(nxui::Renderer& r, const std::string& title, const char* glyph,
+                            float x, float cy, float width, float alpha);
     // Settings > Look > Style > Material 3: a rail on the left, a big title, the status as one
     // button group, the sort modes as chips, and the panel as a round sheet; its colours come
     // from the chosen game's cover (updateM3). Where each button was drawn is kept for touch.
     void drawTopBarM3(nxui::Renderer& r, float a);
     void drawPanelM3(nxui::Renderer& r, float a);
     void updateM3();
-    bool m3() const { return m_settings.style >= 1; } // (Soft is Material 3's layout in its own look)
-    bool soft() const { return m_settings.style == 2; }
-    bool snow() const { return m_settings.style == 3; } // (Snow: Material 3's layout, black and white only)
+    constexpr bool m3() const { return false; }
+    constexpr bool soft() const { return false; }
+    constexpr bool snow() const { return false; }
+    constexpr bool crimson() const { return true; }
     bool halo() const { return m_settings.layout == 1; } // Settings > Look > Layout > Halo
     float haloFade(int index) const; // Halo: the cards further from the middle fade
     // The Album's picture growing out of its square in the grid, and back (drawPicker, drawGalleryZoom).
@@ -683,6 +689,8 @@ private:
     float m_m3Pill = -1.f;   // the rail's page pill: its place among the pages (it slides)
     nxui::Font m_fHead;      // the big title (loaded the first time Material 3 draws)
     bool m_headFont = false;
+    nxui::Font m_crimsonHeadline;
+    bool m_crimsonHeadlineTried = false;
     nxui::Rect m_topHit[kTopCount]{}, m_chipHit[4]{}, m_bottomHit[5]{};
     // The rail (drawRailM3): what's on it, narrow or opened out (the three bars), and the d-pad on it.
     enum RailKind { kRailTop, kRailPage, kRailExtra };

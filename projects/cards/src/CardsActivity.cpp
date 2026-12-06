@@ -65,11 +65,11 @@ constexpr float kCardW = 240.f, kCardH = 340.f, kCardGrowW = 10.f, kCardGrowH = 
 float kCardMidY = 309.f, kCardPitch = 250.f, kCardFirstX = 136.f, kCardRadius = 26.f;
 nxui::Rect kPanel{186.f, 503.f, 907.f, 207.f};
 float kPanelRadius = 35.f;
-void applyLayout(bool m3, bool halo) {
-    kCardMidY = m3 ? 340.f : 309.f;
-    kCardPitch = m3 ? 262.f : 250.f;
+void applyLayout(bool m3, bool halo, bool crimson) {
+    kCardMidY = crimson ? 593.f : m3 ? 340.f : 309.f;
+    kCardPitch = crimson ? 126.f : m3 ? 262.f : 250.f;
     kCardFirstX = m3 ? 144.f : 136.f;
-    kCardRadius = m3 ? 34.f : 26.f;
+    kCardRadius = crimson ? 0.f : m3 ? 34.f : 26.f;
     kPanel = m3 ? (halo ? nxui::Rect{140.f, 530.f, 1000.f, 170.f} : nxui::Rect{131.f, 530.f, 1122.f, 170.f})
                : nxui::Rect{186.f, 503.f, 907.f, 207.f};
     kPanelRadius = m3 ? 46.f : 35.f;
@@ -100,6 +100,95 @@ const nxui::Color kMuted(1.f, 1.f, 1.f, 0.82f);
 const nxui::Color kGlassEdge(1.f, 1.f, 1.f, 0.20f);
 const nxui::Color kGreen(0.204f, 0.78f, 0.349f, 1.f); // #34C759
 const nxui::Color kRed(1.f, 0.231f, 0.188f, 1.f);     // #FF3B30
+const nxui::Color kCrimsonInk(kCrimsonInkRgba);
+const nxui::Color kCrimsonRed(kCrimsonRedRgba);
+const nxui::Color kCrimsonBurgundy(kCrimsonBurgundyRgba);
+const nxui::Color kCrimsonGray(kCrimsonGrayRgba);
+const nxui::Color kCrimsonPaper(kCrimsonPaperRgba);
+const nxui::Rect kCrimsonRail{48.f, 512.f, 1184.f, 156.f};
+const nxui::Rect kCrimsonPoster{875.f, 113.f, 256.f, 363.f};
+const nxui::Rect kCrimsonActions[]{
+    {96.f, 380.f, 285.f, 70.f}, {390.f, 404.f, 163.f, 50.f},
+    {563.f, 384.f, 151.f, 50.f}, {728.f, 397.f, 64.f, 52.f}
+};
+
+void drawSlantedPanel(nxui::Renderer& r, const nxui::Rect& box, float slant, const nxui::Color& color) {
+    const nxui::Vec2 topLeft{box.x + slant, box.y};
+    const nxui::Vec2 topRight{box.x + box.width, box.y};
+    const nxui::Vec2 bottomLeft{box.x, box.y + box.height};
+    const nxui::Vec2 bottomRight{topRight.x - slant, bottomLeft.y};
+    r.drawConvexPolygon({topLeft, topRight, bottomRight, bottomLeft}, color);
+}
+
+void drawCrimsonCut(nxui::Renderer& r, const nxui::Rect& box, float tilt, const nxui::Color& color) {
+    const nxui::Vec2 a{box.x + 0.045f * box.width, box.y};
+    const nxui::Vec2 b{box.right(), box.y + tilt};
+    const nxui::Vec2 c{box.right() - 0.033f * box.width, box.bottom() + tilt};
+    const nxui::Vec2 d{box.x, box.bottom()};
+    r.drawConvexPolygon({a, b, c, d}, color);
+}
+
+void drawCrimsonButtonPlate(nxui::Renderer& r, nxui::Rect face, nxui::Rect backing, float tilt,
+                            const nxui::Color& faceColor, const nxui::Color& backingColor,
+                            float motion) {
+    face.y -= 1.5f * motion;
+    backing.x += 3.f * motion;
+    backing.y += 1.5f * motion;
+    drawCrimsonCut(r, backing, tilt - 1.5f * motion, backingColor);
+    drawCrimsonCut(r, face, tilt + 2.5f * motion, faceColor);
+}
+
+void drawCrimsonFrame(nxui::Renderer& r, const nxui::Rect& box, float alpha) {
+    const float edge = std::min(16.f, box.width * 0.023f);
+    drawCrimsonCut(r, {box.x - edge, box.y + 3.f, box.width + 2.f * edge, box.height + edge}, -edge,
+                   kCrimsonRed.withAlpha(alpha));
+    drawCrimsonCut(r, box.expanded(edge * 0.43f), edge * 0.33f, kCrimsonPaper.withAlpha(alpha));
+    r.drawRect(box, kCrimsonInk.withAlpha(alpha));
+}
+
+void drawCrimsonTile(nxui::Renderer& r, const nxui::Rect& box, float alpha, bool focused = false, bool active = false) {
+    const float slant = std::min(12.f, box.width * 0.16f);
+    if (focused)
+        drawSlantedPanel(r, box.expanded(2.f), slant, kCrimsonRed.withAlpha(alpha));
+    const auto face = focused || active ? kCrimsonBurgundy.withAlpha(alpha) : kCrimsonGray.withAlpha(0.20f * alpha);
+    drawSlantedPanel(r, box, slant, face);
+    if (focused)
+        r.drawConvexPolygon({{box.x + slant + 2.f, box.y + 2.f}, {box.x + slant + 12.f, box.y + 2.f},
+                             {box.x + 3.f, box.bottom() - 3.f}}, kCrimsonPaper.withAlpha(alpha));
+}
+
+void drawCrimsonPosterFrame(nxui::Renderer& r, const nxui::Rect& poster, float a) {
+    const float k = poster.width / kCrimsonPoster.width;
+    drawCrimsonCut(r, poster.expanded(25.f * k), -25.f * k, kCrimsonInk.withAlpha(a));
+    drawCrimsonCut(r, poster.expanded(12.f * k), 14.f * k, kCrimsonPaper.withAlpha(a));
+    r.drawRect(poster, kCrimsonInk.withAlpha(a));
+}
+
+void drawCrimsonBackdrop(nxui::Renderer& r, const nxui::Rect& box, float haze, float offset, float alpha) {
+    const auto at = [&](float x, float y) {
+        return nxui::Vec2{box.x + box.width * x, box.y + box.height * y};
+    };
+    const nxui::Color ink = kCrimsonInk.withAlpha(alpha);
+    const nxui::Color paper = kCrimsonPaper.withAlpha(alpha);
+    r.drawRect(box, kCrimsonRed.withAlpha(haze * alpha));
+    const nxui::Vec2 poster = at(0.82f + offset, 0.43f);
+    r.drawConvexPolygon({at(1.f, 0.10f), at(1.f, 0.26f), poster}, ink);
+    r.drawConvexPolygon({at(1.f, 0.38f), at(1.f, 0.42f), poster}, paper);
+    r.drawConvexPolygon({at(1.f, 0.58f), at(1.f, 0.73f), poster}, ink);
+    r.drawConvexPolygon({at(0.91f, 0.f), at(1.f, 0.f), poster}, paper);
+    r.drawConvexPolygon({at(0.f, 0.23f), at(0.65f + offset, 0.12f), at(0.53f, 0.60f), at(0.f, 0.65f)}, ink);
+    r.drawConvexPolygon({at(0.f, 0.62f), at(0.67f, 0.68f), at(0.f, 0.69f)}, paper);
+    r.drawConvexPolygon({at(0.f, 0.69f), at(1.f, 0.73f), at(1.f, 1.f), at(0.f, 1.f)}, ink);
+    for (int row = 0; row < 9; ++row) {
+        const float y = 0.23f + 0.035f * static_cast<float>(row);
+        for (int column = 0; column < 9; ++column) {
+            const float x = 0.59f + 0.014f * (static_cast<float>(column) + 0.5f * (row % 2));
+            const nxui::Vec2 dot = at(x, y);
+            const float size = 0.0024f + 0.0005f * static_cast<float>(column);
+            r.drawRect({dot.x, dot.y, box.width * size, box.height * size * 1.65f}, kCrimsonBurgundy.withAlpha(alpha));
+        }
+    }
+}
 
 const char* const kPageNames[] = {"Games", "Homebrew", "Nintendo", "Media"};
 
@@ -354,7 +443,6 @@ bool takePhoneSettings(Settings& s) {
     auto flag = [&](const char* k, bool& v) {
         if (j.contains(k) && j[k].is_boolean()) v = j[k].get<bool>();
     };
-    num("style", s.style, 0, 3);
     num("layout", s.layout, 0, 1);
     num("accent", s.accent, 0, kAccentCount - 1);
     num("glass", s.glass, 0, 2);
@@ -1219,6 +1307,22 @@ const Game* CardsActivity::current() {
 
 void CardsActivity::applyTheme() {
     m_theme = nxui::Theme::dark();
+    if (crimson()) {
+        m_theme.panelBase = kCrimsonInk;
+        m_theme.panelBorder = kCrimsonBurgundy;
+        m_theme.panelHighlight = kCrimsonInk.withAlpha(0.f);
+        m_theme.iconDefault = kCrimsonBurgundy;
+        m_theme.cursorNormal = kCrimsonRed;
+        m_theme.cursorGlow = kCrimsonRed.withAlpha(0.12f);
+        m_theme.textPrimary = kCrimsonPaper;
+        m_theme.textSecondary = kCrimsonGray;
+        m_theme.panelCornerRadius = 4.f;
+        m_theme.cellCornerRadius = 3.f;
+#ifdef SWITCHU_MENU
+        if (m_social) m_social->setFrosted(false);
+#endif
+        return;
+    }
     if (m3()) { // Material 3 / Soft / Snow: solid surfaces, no glass edge, its colours
         m_theme.panelBase = m_m3.surfaceC.withAlpha(1.f);
         m_theme.panelBorder = nxui::Color(0.f, 0.f, 0.f, 0.f);
@@ -1249,6 +1353,7 @@ void CardsActivity::applyTheme() {
 }
 
 nxui::Color CardsActivity::accent(float a) const {
+    if (crimson()) return kCrimsonRed.withAlpha(a);
     if (m3() && m_m3Seed.a > 0.f) return m_m3.primary.withAlpha(a); // Material 3: from the chosen cover
     return kAccents[std::clamp(m_settings.accent, 0, kAccentCount - 1)].color.withAlpha(a);
 }
@@ -3274,7 +3379,7 @@ void CardsActivity::pumpDaemon() {
             }
             case M::CompanionSettings: // the companion app changed some settings: in use now
                 if (takePhoneSettings(m_settings)) {
-                    applyLayout(m3(), halo());
+                    applyLayout(m3(), halo(), crimson());
                     applyTheme();
                     m_clock24 = m_settings.clock24;
                     m_audio.setMusic(homeMusic(), m_settings.musicVolume);
@@ -3706,8 +3811,11 @@ void CardsActivity::drawGalleryAsk(nxui::Renderer& r) {
     if (!m_galleryAsk || !m_pickOpen) return;
     const nxui::Rect box{390.f, 270.f, 500.f, 180.f};
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.5f));
-    frost(r, box, 28.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f));
-    r.drawRoundedRectOutline(box, nxui::Color(1.f, 1.f, 1.f, 0.16f), 28.f, 1.5f);
+    if (crimson()) drawCrimsonFrame(r, box, 1.f);
+    else {
+        frost(r, box, 28.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f));
+        r.drawRoundedRectOutline(box, nxui::Color(1.f, 1.f, 1.f, 0.16f), 28.f, 1.5f);
+    }
     const std::string question = "Delete this for good?", hint = "A Delete    B Keep";
     textMid(r, m_fTitle, question, 640.f - measured(m_fTitle, question).x * 0.5f, 335.f, kWhite);
     textMid(r, m_fBody, hint, 640.f - measured(m_fBody, hint).x * 0.5f, 395.f, kMuted);
@@ -3981,13 +4089,23 @@ void CardsActivity::drawLock(nxui::Renderer& r) {
     } else if (m_lockTex && m_lockTex->valid()) { // custom wallpaper when no game's hero is ready
         drawCover(r, m_lockTex.get(), screen, 0.f, kWhite.withAlpha(a));
         r.drawGradientRect(screen, nxui::Color(0.f, 0.f, 0.f, 0.18f * a), nxui::Color(0.f, 0.f, 0.f, 0.45f * a));
+    } else if (crimson()) {
+        drawCrimsonBackdrop(r, screen, 1.f, 0.f, a);
     } else {
         frost(r, screen, 0.f, nxui::Color(0.03f, 0.04f, 0.07f, 0.5f * a));
         r.drawGradientRect(screen, nxui::Color(0.f, 0.f, 0.f, 0.10f * a), nxui::Color(0.f, 0.f, 0.f, 0.55f * a));
     }
     const float rise = 18.f * (1.f - in);
-    textMid(r, m_fLock, m_clock, 640.f - measured(m_fLock, m_clock).x * 0.5f, 268.f + rise + lift, kWhite.withAlpha(a));
-    textMid(r, m_fLockDate, m_date, 640.f - measured(m_fLockDate, m_date).x * 0.5f, 350.f + rise + lift, kMuted.withAlpha(a));
+    const float clockWidth = measured(m_fLock, m_clock).x, dateWidth = measured(m_fLockDate, m_date).x;
+    if (crimson()) {
+        const nxui::Rect plate{640.f - clockWidth * 0.5f - 43.f, 207.f + rise + lift, clockWidth + 86.f, 124.f};
+        drawCrimsonCut(r, {plate.x - 12.f, plate.y + 9.f, plate.width + 24.f, plate.height}, -11.f, kCrimsonRed.withAlpha(a));
+        drawCrimsonCut(r, plate, -11.f, kCrimsonPaper.withAlpha(a));
+        drawSlantedPanel(r, {640.f - dateWidth * 0.5f - 26.f, 333.f + rise + lift, dateWidth + 52.f, 38.f}, 12.f,
+                         kCrimsonBurgundy.withAlpha(a));
+    }
+    textMid(r, m_fLock, m_clock, 640.f - clockWidth * 0.5f, 268.f + rise + lift, (crimson() ? kCrimsonInk : kWhite).withAlpha(a));
+    textMid(r, m_fLockDate, m_date, 640.f - dateWidth * 0.5f, 350.f + rise + lift, (crimson() ? kCrimsonPaper : kMuted).withAlpha(a));
     if (m_lockGameId && m_settings.lockGameTitle) {
         // Over the clock: its title picture, or (none) its icon.
         const nxui::Texture* pic = playing != m_art.end() && playing->second.icon && playing->second.icon->valid()
@@ -4005,8 +4123,9 @@ void CardsActivity::drawLock(nxui::Renderer& r) {
             const std::string title = fit(m_fLabel, m_lockGameName, 700.f);
             const float titleWidth = measured(m_fLabel, title).x;
             const float titleY = 400.f + rise + lift;
-            r.drawRoundedRect({640.f - titleWidth * 0.5f - 22.f, titleY - 23.f,
-                               titleWidth + 44.f, 46.f}, nxui::Color(0.f, 0.f, 0.f, 0.24f * a), 23.f);
+            const nxui::Rect plate{640.f - titleWidth * 0.5f - 22.f, titleY - 23.f, titleWidth + 44.f, 46.f};
+            if (crimson()) drawSlantedPanel(r, plate, 12.f, kCrimsonInk.withAlpha(a));
+            else r.drawRoundedRect(plate, nxui::Color(0.f, 0.f, 0.f, 0.24f * a), 23.f);
             textMid(r, m_fLabel, title, 640.f - titleWidth * 0.5f, titleY,
                     kWhite.withAlpha(0.94f * a));
         }
@@ -4067,7 +4186,7 @@ void CardsActivity::drawLock(nxui::Renderer& r) {
 // behind a caption (CardsNX goes to it); the buttons; the three styles, live, to pick one; a few
 // settings; done. A goes on, B goes back a step, - skips the rest.
 namespace {
-enum IntroKind { kIntroWelcome, kIntroPage, kIntroButtons, kIntroStyle, kIntroSetup, kIntroDone };
+enum IntroKind { kIntroWelcome, kIntroPage, kIntroButtons, kIntroSetup, kIntroDone };
 struct PageAbout {
     const char* text;
     const char* glyph;
@@ -4094,8 +4213,6 @@ const IntroKey kIntroKeys[] = {
     {"-", "Notifications"},
     {"HOME", "Back here from a game"},
 };
-const char* const kStyleNames[] = {"Default", "Material 3", "Soft", "Snow"};
-constexpr int kStyles = 4;
 } // namespace
 
 std::vector<CardsActivity::IntroStep> CardsActivity::introSteps() const {
@@ -4104,7 +4221,7 @@ std::vector<CardsActivity::IntroStep> CardsActivity::introSteps() const {
         const int page = m_settings.pageOrder[(size_t)p];
         if (page < kPageCount && !pageHidden(page)) steps.push_back({kIntroPage, page});
     }
-    for (int k : {kIntroButtons, kIntroStyle, kIntroSetup, kIntroDone}) steps.push_back({k, 0});
+    for (int k : {kIntroButtons, kIntroSetup, kIntroDone}) steps.push_back({k, 0});
     return steps;
 }
 
@@ -4152,17 +4269,12 @@ void CardsActivity::updateIntro(float dt) {
         row.change(d);
         m_audio.play(row.kind == MenuItem::Toggle ? "toggle_on" : "navigation");
     };
-    if (in.touchUp()) { // the style tiles and the setup rows; anywhere else goes on
+    if (in.touchUp()) { // the setup rows; anywhere else goes on
         const float x = in.touchX(), y = in.touchY();
         int hit = -1;
         for (size_t i = 0; i < m_introHits.size(); ++i)
             if (m_introHits[i].contains(x, y)) hit = static_cast<int>(i);
-        if (step.kind == kIntroStyle && hit >= 0 && hit < kStyles) {
-            m_settings.style = hit;
-            applyLayout(m3(), halo());
-            m_settings.save();
-            m_audio.play("navigation");
-        } else if (step.kind == kIntroSetup && hit >= 0 && hit < rows) {
+        if (step.kind == kIntroSetup && hit >= 0 && hit < rows) {
             m_introRowSel = hit;
             useRow(m_introRows[(size_t)hit], 1);
         } else {
@@ -4178,15 +4290,7 @@ void CardsActivity::updateIntro(float dt) {
         goToPage(kGames, 0);
         return;
     }
-    if (step.kind == kIntroStyle) { // left and right try each style on, live
-        const int d = left ? -1 : right ? 1 : 0;
-        if (d && m_settings.style + d >= 0 && m_settings.style + d < kStyles) {
-            m_settings.style += d;
-            applyLayout(m3(), halo());
-            m_settings.save();
-            m_audio.play("navigation");
-        }
-    } else if (step.kind == kIntroSetup) { // up and down through the rows (and Continue), A or < > change one
+    if (step.kind == kIntroSetup) { // up and down through the rows (and Continue), A or < > change one
         if (up && m_introRowSel > 0) {
             --m_introRowSel;
             m_audio.play("navigation");
@@ -4214,62 +4318,6 @@ void CardsActivity::updateIntro(float dt) {
         enterIntroStep();
         m_audio.play("navigation");
     }
-}
-
-// A style, small: the screen as it looks in it, with your own covers and the game's colours.
-void CardsActivity::drawStylePreview(nxui::Renderer& r, const nxui::Rect& tile, int style, float a) {
-    const float k = tile.width / 1280.f;
-    auto R = [&](float x, float y, float w, float h) { return nxui::Rect{tile.x + x * k, tile.y + y * k, w * k, h * k}; };
-    float h, s, l;
-    toHsl(m_m3Seed.a > 0.f ? m_m3Seed : accent(), h, s, l);
-    if (style == 3) s = 0.f; // (Snow: no colour)
-    const float p = s < 0.08f ? s : std::clamp(s * 1.25f, 0.45f, 0.9f), n = std::min(1.f, s / 0.6f);
-    std::vector<const nxui::Texture*> covers;
-    for (const Game& g : m_pages[kGames]) {
-        auto it = m_art.find(g.id);
-        if (it != m_art.end() && it->second.card && it->second.card->valid()) covers.push_back(it->second.card.get());
-        if (covers.size() == 4) break;
-    }
-    auto cover = [&](const nxui::Rect& at, float radius, int i) {
-        if (i < static_cast<int>(covers.size())) drawCover(r, covers[(size_t)i], at, radius, kWhite.withAlpha(a));
-        else r.drawRoundedRect(at, hsl(h + 0.08f * static_cast<float>(i), 0.35f * n, 0.45f, a), radius);
-    };
-    r.pushClipRect(tile);
-    if (style == 0) { // the glass look
-        r.drawGradientRect(tile, nxui::Color(0.36f, 0.41f, 0.55f, a), nxui::Color(0.22f, 0.25f, 0.34f, a));
-        for (float x : {134.f, 219.f, 304.f}) r.drawRoundedRect(R(x - 38.f, 9.f, 77.f, 77.f), nxui::Color(1.f, 1.f, 1.f, 0.22f * a), 38.f * k);
-        r.drawRoundedRect(R(560.f, 21.f, 312.f, 52.f), nxui::Color(1.f, 1.f, 1.f, 0.22f * a), 26.f * k);
-        for (int i = 0; i < 5; ++i) cover(R(136.f + 250.f * static_cast<float>(i) - (i ? 0.f : 5.f), i ? 139.f : 125.f, i ? 240.f : 250.f, i ? 340.f : 354.f), 26.f * k, i);
-        r.drawRoundedRectOutline(R(131.f, 125.f, 250.f, 354.f), accent(a), 26.f * k, 2.f);
-        r.drawRoundedRect(R(186.f, 503.f, 907.f, 207.f), nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 35.f * k);
-        r.drawRoundedRect(R(208.f, 611.f, 262.f, 77.f), kWhite.withAlpha(a), 38.f * k);
-    } else { // Material 3, Soft: the rail, the title, the chips, the round panel
-        const bool sft = style == 2;
-        const nxui::Color face = sft ? hsl(h, 0.10f * n, 0.165f) : hsl(h, 0.21f * n, 0.075f);
-        const nxui::Color raised = sft ? face : hsl(h, 0.19f * n, 0.135f);
-        const nxui::Color primary = hsl(h, p, sft ? 0.70f : 0.84f), primaryC = hsl(h, p * (sft ? 1.f : 0.8f), sft ? 0.55f : 0.52f);
-        const nxui::Color dark = hsl(h, 0.14f * n, 0.085f), light = hsl(h, 0.08f * n, 0.245f);
-        auto surface = [&](const nxui::Rect& b, float radius) {
-            if (sft) {
-                r.drawRoundedRect({b.x + 3.f, b.y + 3.f, b.width, b.height}, dark.withAlpha(0.8f * a), radius);
-                r.drawRoundedRect({b.x - 2.f, b.y - 2.f, b.width, b.height}, light.withAlpha(0.6f * a), radius);
-            }
-            r.drawRoundedRect(b, raised.withAlpha(a), radius);
-        };
-        r.drawRect(tile, face.withAlpha(a));
-        surface(R(16.f, 16.f, 84.f, 688.f), 42.f * k);
-        r.drawRoundedRect(R(30.f, 168.f, 56.f, 32.f), (sft ? dark : primaryC).withAlpha(a), 16.f * k);
-        r.drawRoundedRect(R(131.f, 26.f, 230.f, 34.f), hsl(h, 0.26f * n, 0.92f, 0.9f * a), 8.f * k); // (the title)
-        surface(R(860.f, 22.f, 393.f, 52.f), 26.f * k);
-        r.drawRoundedRect(R(131.f, 98.f, 130.f, 36.f), (sft ? dark : primary).withAlpha(a), 18.f * k);
-        surface(R(273.f, 98.f, 150.f, 36.f), 18.f * k);
-        for (int i = 0; i < 4; ++i) cover(R(144.f + 262.f * static_cast<float>(i) - (i ? 0.f : 5.f), i ? 170.f : 156.f, i ? 240.f : 250.f, i ? 340.f : 354.f), 34.f * k, i);
-        r.drawRoundedRectOutline(R(135.f, 152.f, 258.f, 362.f), primary.withAlpha(a), 38.f * k, 2.f);
-        surface(R(131.f, 530.f, 1122.f, 170.f), 46.f * k);
-        r.drawRoundedRect(R(880.f, 577.f, 188.f, 76.f), primaryC.withAlpha(a), 38.f * k);
-        for (int i = 0; i < 2; ++i) surface(R(1080.f + 88.f * static_cast<float>(i), 577.f, 76.f, 76.f), 22.f * k);
-    }
-    r.popClipRect();
 }
 
 void CardsActivity::drawIntro(nxui::Renderer& r) {
@@ -4371,26 +4419,6 @@ void CardsActivity::drawIntro(nxui::Renderer& r) {
                 textMid(r, m_fBody, fit(m_fBody, kIntroKeys[i].does, row.width - kw - 44.f), pill.x + kw + 16.f, row.y + 34.f,
                         ink.withAlpha(de * a));
             }
-            break;
-        }
-        case kIntroStyle: { // the three styles side by side, the chosen one lifted; it's applied as you choose
-            centred(m_fHead, "Pick a style", 110.f + rise, ink.withAlpha(ea));
-            centred(m_fBody, "It changes as you choose. Settings > Look > Style changes it later.", 156.f + rise, quiet.withAlpha(ea));
-            for (int i = 0; i < kStyles; ++i) {
-                const bool on = m_settings.style == i;
-                const float de = easeOut(m_introStepIn * 1.6f - 0.12f * static_cast<float>(i));
-                nxui::Rect tile{90.f + 280.f * static_cast<float>(i), 250.f + 40.f * (1.f - de), 260.f, 146.f};
-                if (on) tile = scaled(tile, 1.06f);
-                m_introHits.push_back(tile);
-                r.drawRoundedRect({tile.x + 6.f, tile.y + 14.f, tile.width, tile.height}, nxui::Color(0.f, 0.f, 0.f, 0.4f * de * a), 22.f);
-                drawStylePreview(r, tile, i, de * a);
-                if (on) r.drawRoundedRectOutline({tile.x - 5.f, tile.y - 5.f, tile.width + 10.f, tile.height + 10.f},
-                                                 hue.withAlpha(ring * de * a), 8.f, 5.f);
-                const std::string name = kStyleNames[i];
-                textMid(r, m_fLabel, name, tile.x + (tile.width - measured(m_fLabel, name).x) * 0.5f, tile.y + tile.height + 36.f,
-                        (on ? hue : quiet).withAlpha(de * a));
-            }
-            centred(m_fBody, "< > to choose, A when you like it", 560.f + rise, quiet.withAlpha(ea));
             break;
         }
         case kIntroSetup: { // a few settings, as Settings has them, then Continue
@@ -4997,8 +5025,8 @@ void CardsActivity::drawProfile(nxui::Renderer& r) {
     }
 #endif
     const float a = easeOut(m_profileIn);
-    const bool md = m3();
-    const nxui::Color ink = md ? m_m3.onSurface : kWhite, quiet = md ? m_m3.onSurfaceVar : kMuted;
+    const bool md = m3(), cr = crimson();
+    const nxui::Color ink = md ? m_m3.onSurface : kWhite, quiet = md ? m_m3.onSurfaceVar : cr ? kCrimsonGray : kMuted;
     const nxui::Color hue = md ? m_m3.primary : accent();
     const nxui::Color tile = md ? m_m3.surfaceHigh : nxui::Color(1.f, 1.f, 1.f, 0.07f);
     const float ring = 0.8f + 0.2f * std::sin(m_decoTime * 5.f), spin = m_settings.motion ? m_decoTime * 0.25f : 0.f;
@@ -5009,22 +5037,33 @@ void CardsActivity::drawProfile(nxui::Renderer& r) {
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.5f * a));
     const nxui::Rect box = scaled(kProfileBox, 0.95f + 0.05f * a);
     const float dy = box.y - kProfileBox.y;
-    frost(r, box, md ? 44.f : 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f * a));
-    if (!md) r.drawRoundedRectOutline(box, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+    if (cr) drawCrimsonFrame(r, box, a);
+    else {
+        frost(r, box, md ? 44.f : 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f * a));
+        if (!md) r.drawRoundedRectOutline(box, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+    }
     const float x0 = kProfileBox.x + 50.f, y0 = kProfileBox.y + dy;
 
     // You: your picture in a turning frame, your name, friend code and level.
     const float ax = x0 + 76.f, ay = y0 + 108.f;
-    if (md) drawBumpy(r, ax, ay, 84.f, 10, 0.06f, m_m3.primary.withAlpha(a), spin);
-    else r.drawCircle({ax, ay}, 82.f, accent(0.9f * a), 64);
-    if (m_avatar && m_avatar->valid()) r.drawTextureRounded(m_avatar.get(), {ax - 72.f, ay - 72.f, 144.f, 144.f}, 72.f, kWhite.withAlpha(a));
-    else r.drawCircle({ax, ay}, 72.f, tile.withAlpha(tile.a * a), 64);
+    const nxui::Rect avatar{ax - 72.f, ay - 72.f, 144.f, 144.f};
+    if (cr) {
+        drawCrimsonPosterFrame(r, avatar, a);
+        if (m_avatar && m_avatar->valid()) r.drawTexture(m_avatar.get(), avatar, ink.withAlpha(a));
+        else icon(r, "friends", ax, ay, 52.f, kCrimsonPaper.withAlpha(a));
+    } else {
+        if (md) drawBumpy(r, ax, ay, 84.f, 10, 0.06f, m_m3.primary.withAlpha(a), spin);
+        else r.drawCircle({ax, ay}, 82.f, accent(0.9f * a), 64);
+        if (m_avatar && m_avatar->valid()) r.drawTextureRounded(m_avatar.get(), avatar, 72.f, kWhite.withAlpha(a));
+        else r.drawCircle({ax, ay}, 72.f, tile.withAlpha(tile.a * a), 64);
+    }
     r.drawCircle({ax + 53.f, ay + 53.f}, 14.f, (md ? m_m3.surfaceC : nxui::Color(0.08f, 0.09f, 0.13f, 1.f)).withAlpha(a), 24);
     r.drawCircle({ax + 53.f, ay + 53.f}, 10.f, (m_online ? kGreen : nxui::Color(0.6f, 0.62f, 0.66f, 1.f)).withAlpha(a), 24);
     const float tx = ax + 114.f;
     nxui::Font& big = md && m_headFont ? m_fHead : m_fTitle;
     const std::string name = m_profileName.empty() ? tr("You") : m_profileName;
-    textMid(r, big, fit(big, name, 500.f), tx, ay - 44.f, ink.withAlpha(a));
+    if (cr) drawCrimsonHeading(r, name, nullptr, tx - 12.f, ay - 44.f, 456.f, a);
+    else textMid(r, big, fit(big, name, 500.f), tx, ay - 44.f, ink.withAlpha(a));
     std::string myCode;
     for (const ProfileUser& p : m_profileUsers)
         if (p.uid.uid[0] == m_user.uid[0] && p.uid.uid[1] == m_user.uid[1]) myCode = p.code;
@@ -5035,7 +5074,8 @@ void CardsActivity::drawProfile(nxui::Renderer& r) {
     const int level = 1 + m_profilePoints / 100;
     const std::string lv = trf("Level {n}", {std::to_string(level)}) + "  ·  " + trf("{n} points", {std::to_string(m_profilePoints)});
     const nxui::Rect chip{tx, ay + 22.f, measured(m_fPill, lv).x + 36.f, 40.f};
-    if (md) softSurface(r, chip, 20.f, m_m3.primaryC, a);
+    if (cr) drawSlantedPanel(r, chip, 12.f, kCrimsonBurgundy.withAlpha(a));
+    else if (md) softSurface(r, chip, 20.f, m_m3.primaryC, a);
     else r.drawRoundedRect(chip, accent(0.85f * a), 20.f);
     textMid(r, m_fPill, lv, chip.x + 18.f, chip.y + 20.f, (md ? m_m3.onPrimaryC : kWhite).withAlpha(a));
     for (int t = 2, at = 0; t >= 0; --t, ++at) { // your medals: gold, silver, bronze
@@ -5048,13 +5088,15 @@ void CardsActivity::drawProfile(nxui::Renderer& r) {
 
     // The shelf: your best medals.
     float y = y0 + 232.f;
-    textMid(r, m_fBody, "Shelf", x0, y, hue.withAlpha(a), 0.95f);
+    if (cr) drawSlantedPanel(r, {x0 - 4.f, y - 14.f, measured(m_fBody, "Shelf").x + 29.f, 28.f}, 7.f, kCrimsonBurgundy.withAlpha(a));
+    textMid(r, m_fBody, "Shelf", x0 + (cr ? 10.f : 0.f), y, (cr ? kCrimsonPaper : hue).withAlpha(a), 0.95f);
     const float sw = (kProfileBox.width - 100.f - 5.f * 12.f) / 6.f;
     if (m_shelf.empty()) textMid(r, m_fBody, "Earn achievements to fill your shelf", x0, y + 54.f, quiet.withAlpha(a));
     for (size_t i = 0; i < m_shelf.size(); ++i) {
         const float in = m_settings.motion ? easeOutBack(m_profileIn * 1.6f - 0.08f * static_cast<float>(i)) : 1.f;
         const nxui::Rect t{x0 + (sw + 12.f) * static_cast<float>(i), y + 20.f + 16.f * (1.f - in), sw, 100.f};
-        r.drawRoundedRect(t, tile.withAlpha(tile.a * a), 20.f);
+        if (cr) drawCrimsonTile(r, t, a);
+        else r.drawRoundedRect(t, tile.withAlpha(tile.a * a), 20.f);
         const ShelfMedal& s = m_shelf[i];
         r.drawCircle({t.x + t.width * 0.5f, t.y + 36.f}, 22.f, medalColour(s.tier).withAlpha(a), 40);
         icon(r, "trophy", t.x + t.width * 0.5f, t.y + 36.f, 22.f, nxui::Color(0.1f, 0.08f, 0.05f, 0.85f * a));
@@ -5072,31 +5114,50 @@ void CardsActivity::drawProfile(nxui::Renderer& r) {
     };
     for (int i = 0; i < 3; ++i) {
         const nxui::Rect t{x0 + (stw + 12.f) * static_cast<float>(i), y, stw, 76.f};
-        r.drawRoundedRect(t, tile.withAlpha(tile.a * a), 20.f);
-        textMid(r, m_fBody, facts[i][0], t.x + 18.f, t.y + 22.f, quiet.withAlpha(a), 0.9f);
+        if (cr) drawCrimsonTile(r, t, a);
+        else r.drawRoundedRect(t, tile.withAlpha(tile.a * a), 20.f);
+        textMid(r, m_fBody, facts[i][0], t.x + 18.f, t.y + 22.f, (cr ? kMuted : quiet).withAlpha(a), 0.9f);
         textMid(r, m_fLabel, fit(m_fLabel, facts[i][1], t.width - 36.f), t.x + 18.f, t.y + 52.f, ink.withAlpha(a));
     }
 
     // The console's accounts: picture, name, friend code; the one playing filled.
-    textMid(r, m_fBody, "Accounts", x0, y0 + 474.f, hue.withAlpha(a), 0.95f);
+    if (cr) drawSlantedPanel(r, {x0 - 4.f, y0 + 460.f, measured(m_fBody, "Accounts").x + 29.f, 28.f}, 7.f, kCrimsonBurgundy.withAlpha(a));
+    textMid(r, m_fBody, "Accounts", x0 + (cr ? 10.f : 0.f), y0 + 474.f, (cr ? kCrimsonPaper : hue).withAlpha(a), 0.95f);
     const int users = static_cast<int>(m_profileUsers.size());
     for (int i = 0; i < users; ++i) {
         const ProfileUser& p = m_profileUsers[(size_t)i];
         nxui::Rect t = profileAccountRect(i, users);
         t.y += dy;
         const bool playing = p.uid.uid[0] == m_user.uid[0] && p.uid.uid[1] == m_user.uid[1];
-        if (playing) {
+        const bool focused = m_profileRow == 0 && i == m_profileUser;
+        if (cr) {
+            drawCrimsonTile(r, t, a, focused, playing);
+        } else if (playing) {
             if (md) softSurface(r, t, 22.f, m_m3.primaryC, a);
             else r.drawRoundedRect(t, accent(0.5f * a), 22.f);
         } else {
             r.drawRoundedRect(t, tile.withAlpha(tile.a * a), 22.f);
         }
-        if (m_profileRow == 0 && i == m_profileUser)
+        if (!cr && focused)
             r.drawRoundedRectOutline({t.x - 3.f, t.y - 3.f, t.width + 6.f, t.height + 6.f}, hue.withAlpha(ring * a), 25.f, 3.f);
+        if (cr && t.width < 144.f) {
+            const float cx = t.center().x, cy = t.y + 26.f;
+            if (p.pic && p.pic->valid()) r.drawTexture(p.pic.get(), {cx - 16.f, cy - 16.f, 32.f, 32.f}, ink.withAlpha(a));
+            else icon(r, "friends", cx, cy, 25.f, ink.withAlpha(a));
+            const auto label = fit(m_fBody, p.name, t.width - 22.f, 0.9f);
+            textMid(r, m_fBody, label, cx - measured(m_fBody, label).x * 0.45f, t.y + (p.code.empty() ? 63.f : 54.f),
+                    ink.withAlpha(a), 0.9f);
+            if (!p.code.empty()) {
+                constexpr float scale = 0.58f;
+                const auto code = fit(m_fBody, p.code, t.width - 16.f, scale);
+                textMid(r, m_fBody, code, cx - measured(m_fBody, code).x * scale * 0.5f, t.y + 71.f, kMuted.withAlpha(a), scale);
+            }
+            continue;
+        }
         const float px = t.x + 34.f, py = t.y + t.height * 0.5f;
-        if (p.pic && p.pic->valid()) r.drawTextureRounded(p.pic.get(), {px - 23.f, py - 23.f, 46.f, 46.f}, 23.f, kWhite.withAlpha(a));
+        if (p.pic && p.pic->valid()) r.drawTextureRounded(p.pic.get(), {px - 23.f, py - 23.f, 46.f, 46.f}, cr ? 0.f : 23.f, kWhite.withAlpha(a));
         else r.drawCircle({px, py}, 23.f, (md ? m_m3.secondaryC : nxui::Color(1.f, 1.f, 1.f, 0.15f)).withAlpha(a), 40);
-        const nxui::Color pink = playing && md ? m_m3.onPrimaryC : ink, pquiet = playing && md ? m_m3.onPrimaryC : quiet;
+        const nxui::Color pink = playing && md ? m_m3.onPrimaryC : ink, pquiet = playing && md ? m_m3.onPrimaryC : cr ? kMuted : quiet;
         const float room = t.width - 76.f;
         textMid(r, m_fPill, fit(m_fPill, p.name, room, 0.95f), px + 32.f, py - 12.f, pink.withAlpha(a), 0.95f);
         std::string code = p.code;
@@ -5121,9 +5182,10 @@ void CardsActivity::drawProfile(nxui::Renderer& r) {
         nxui::Rect b = profileButtonRect(i, profileButtons());
         b.y += dy;
         const bool on = m_profileRow == 1 && i == m_profileSel;
-        if (md) softSurface(r, b, 25.f, on ? m_m3.primaryC : m_m3.secondaryC, a);
+        if (cr) drawCrimsonTile(r, b, a, on);
+        else if (md) softSurface(r, b, 25.f, on ? m_m3.primaryC : m_m3.secondaryC, a);
         else r.drawRoundedRect(b, on ? accent(0.85f * a) : nxui::Color(1.f, 1.f, 1.f, 0.10f * a), 25.f);
-        if (on) r.drawRoundedRectOutline({b.x - 3.f, b.y - 3.f, b.width + 6.f, b.height + 6.f}, hue.withAlpha(ring * a), 28.f, 3.f);
+        if (on && !cr) r.drawRoundedRectOutline({b.x - 3.f, b.y - 3.f, b.width + 6.f, b.height + 6.f}, hue.withAlpha(ring * a), 28.f, 3.f);
         const nxui::Color ink2 = md ? (on ? m_m3.onPrimaryC : m_m3.onSecondaryC) : kWhite;
         const std::string label = kButtons[i];
         const float lw = 30.f + measured(m_fPill, label).x;
@@ -5328,8 +5390,11 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.5f * a));
     const nxui::Rect box = scaled(kTrophyBox, 0.95f + 0.05f * a);
     const float dy = box.y - kTrophyBox.y;
-    frost(r, box, md ? 44.f : 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f * a));
-    if (!md) r.drawRoundedRectOutline(box, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+    if (crimson()) drawCrimsonFrame(r, box, a);
+    else {
+        frost(r, box, md ? 44.f : 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f * a));
+        if (!md) r.drawRoundedRectOutline(box, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+    }
     const float x0 = kTrophyBox.x + 44.f, y0 = kTrophyBox.y + dy;
 
     // Your level: a medal with a ring that fills towards the next one.
@@ -5350,14 +5415,17 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
     nxui::Font& big = md && m_headFont ? m_fHead : m_fTitle;
     textMid(r, big, lv, cx - measured(big, lv).x * 0.5f, cy, (md ? m_m3.onPrimaryC : kWhite).withAlpha(a));
     const float tx = cx + 92.f;
-    textMid(r, m_fTitle, trf("Level {n}", {std::to_string(level)}), tx, cy - 24.f, ink.withAlpha(a));
+    const auto title = trf("Level {n}", {std::to_string(level)});
+    if (crimson()) drawCrimsonHeading(r, title, "trophy", tx - 12.f, cy - 29.f, 320.f, a);
+    else textMid(r, m_fTitle, title, tx, cy - 24.f, ink.withAlpha(a));
     textMid(r, m_fBody, trf("{n} points", {std::to_string(m_trophyPoints)}) + "    "
                             + trf("{n} to level {level}", {std::to_string(kPointsPerLevel - into), std::to_string(level + 1)}),
             tx, cy + 12.f, quiet.withAlpha(a));
     for (int t = 2, at = 0; t >= 0; --t, ++at) { // gold, silver, bronze
         const float mx = kTrophyBox.x + kTrophyBox.width - 76.f - 104.f * static_cast<float>(at);
         const nxui::Rect pill{mx - 44.f, cy - 26.f, 88.f, 52.f};
-        r.drawRoundedRect(pill, tile.withAlpha(tile.a * a), 26.f);
+        if (crimson()) drawCrimsonTile(r, pill, a);
+        else r.drawRoundedRect(pill, tile.withAlpha(tile.a * a), 26.f);
         r.drawCircle({pill.x + 26.f, cy}, 18.f, tierColour(t).withAlpha(a), 32);
         icon(r, "trophy", pill.x + 26.f, cy, 20.f, nxui::Color(0.1f, 0.08f, 0.05f, 0.85f * a));
         textMid(r, m_fPill, std::to_string(m_trophyMedals[t]), pill.x + 52.f, cy, ink.withAlpha(a));
@@ -5370,7 +5438,9 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
         const std::string label = i == 0 ? fit(m_fPill, m_trophyGame, 260.f) : tr(i == 1 ? "All games" : "Each game");
         const nxui::Rect chip{tabX, tabY, measured(m_fPill, label).x + 40.f, 40.f};
         const bool on = i == m_trophyTab;
-        if (on) {
+        if (crimson()) {
+            drawCrimsonTile(r, chip, a, on);
+        } else if (on) {
             if (md) softSurface(r, chip, 20.f, m_m3.primaryC, a);
             else r.drawRoundedRect(chip, accent(0.85f * a), 20.f);
         } else {
@@ -5467,7 +5537,8 @@ void CardsActivity::drawTrophyToast(nxui::Renderer& r) {
     const nxui::Rect card{640.f - 270.f, -100.f + 124.f * in - 130.f * out, 540.f, 92.f};
     const nxui::Color gold = tierColour(t.tier);
     r.drawRoundedRect({card.x + 4.f, card.y + 10.f, card.width, card.height}, nxui::Color(0.f, 0.f, 0.f, 0.35f), 46.f);
-    if (md) softSurface(r, card, 46.f, m_m3.surfaceHigh, 1.f);
+    if (crimson()) drawCrimsonFrame(r, card, 1.f);
+    else if (md) softSurface(r, card, 46.f, m_m3.surfaceHigh, 1.f);
     else {
         frost(r, card, 46.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.94f));
         r.drawRoundedRectOutline(card, gold.withAlpha(0.6f), 46.f, 2.f);
@@ -5967,8 +6038,11 @@ void CardsActivity::drawPicker(nxui::Renderer& r) {
     const float ring = 0.8f + 0.2f * std::sin(m_decoTime * 5.f);
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.5f * a));
     const nxui::Rect card = scaled(kPickCard, 0.95f + 0.05f * easeOutBack(m_pickIn));
-    frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.88f * a));
-    r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+    if (crimson()) drawCrimsonFrame(r, card, a);
+    else {
+        frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.88f * a));
+        r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+    }
     const float dy = card.y - kPickCard.y;
     icon(r, "tag", kPickCard.x + 46.f, kPickCard.y + 46.f + dy, 26.f, kWhite.withAlpha(a));
     const std::string title = m_pickWall == 4 ? "Pictures to shuffle" : m_pickWall == 3 ? "Album" : m_pickWall == 2 ? "Lock screen picture" : m_pickWall == 1 ? "Background"
@@ -6107,10 +6181,16 @@ void CardsActivity::drawOptions(nxui::Renderer& r) {
     const float ring = 0.8f + 0.2f * std::sin(m_decoTime * 5.f);
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.5f * a));
     const nxui::Rect card = scaled(kOptCard, 0.95f + 0.05f * easeOutBack(m_optIn));
-    frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
-    r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
-    r.drawGradientRect({card.x + 2.f, card.y + 2.f, card.width - 4.f, 90.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
-                       nxui::Color(1.f, 1.f, 1.f, 0.f));
+    if (crimson()) {
+        drawCrimsonCut(r, card.expanded(20.f), -18.f, kCrimsonRed.withAlpha(a));
+        drawCrimsonCut(r, card.expanded(10.f), 6.f, kCrimsonPaper.withAlpha(a));
+        r.drawRect(card, kCrimsonInk.withAlpha(a));
+    } else {
+        frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
+        r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+        r.drawGradientRect({card.x + 2.f, card.y + 2.f, card.width - 4.f, 90.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
+                           nxui::Color(1.f, 1.f, 1.f, 0.f));
+    }
     const float dy = card.y - kOptCard.y;
     const Game& g = m_optGame;
 
@@ -6119,7 +6199,10 @@ void CardsActivity::drawOptions(nxui::Renderer& r) {
     r.drawRoundedRect({art.x - 3.f, art.y + 8.f, art.width + 6.f, art.height + 6.f}, nxui::Color(0.f, 0.f, 0.f, 0.3f * a), 27.f);
     auto it = m_art.find(g.id);
     const nxui::Texture* tex = it != m_art.end() && it->second.card && it->second.card->valid() ? it->second.card.get() : nullptr;
-    if (glassCard(g)) {
+    if (crimson()) {
+        drawCrimsonPosterFrame(r, art, a);
+        drawCrimsonCover(r, g, art, a);
+    } else if (glassCard(g)) {
         frost(r, art, 24.f, glassTint(1.3f * a));
         r.drawRoundedRectOutline(art, nxui::Color(1.f, 1.f, 1.f, 0.18f * a), 24.f, 1.5f);
         if (tex) {
@@ -6158,6 +6241,24 @@ void CardsActivity::drawOptions(nxui::Renderer& r) {
         nxui::Rect row = optionRow(m_optItems.size(), i, dy);
         row.x += 16.f * (1.f - ta);
         const bool chosen = static_cast<int>(i) == m_optSel, primary = i == 0;
+        if (crimson()) {
+            const float cy = row.center().y;
+            const auto ink = chosen ? kCrimsonInk : kCrimsonPaper;
+            if (chosen) {
+                drawSlantedPanel(r, {row.x - 6.f, row.y + 3.f, row.width + 12.f, row.height}, 13.f, kCrimsonRed.withAlpha(ta));
+                drawSlantedPanel(r, row, 12.f, kCrimsonPaper.withAlpha(ta));
+            } else {
+                r.drawRect({row.x + 14.f, row.bottom() - 3.f, row.width - 30.f, 1.f}, kCrimsonPaper.withAlpha(0.30f * ta));
+            }
+            if (item.glyph) icon(r, item.glyph, row.x + 28.f, cy, 21.f, ink.withAlpha(ta));
+            const float labelRoom = row.width - 68.f - (item.value ? row.width * 0.32f : 0.f);
+            textMid(r, m_fPill, fit(m_fPill, item.label, labelRoom), row.x + 49.f, cy, ink.withAlpha(ta));
+            if (item.value) {
+                const auto value = fit(m_fBody, item.value(), row.width * 0.32f - 19.f);
+                textMid(r, m_fBody, value, row.right() - 24.f - measured(m_fBody, value).x, cy, ink.withAlpha(0.84f * ta));
+            }
+            continue;
+        }
         if (!item.glyph) { // Cancel: just the word
             const std::string w = item.label;
             textMid(r, m_fPill, w, row.x + (row.width - measured(m_fPill, w).x) * 0.5f, row.y + row.height * 0.5f,
@@ -6420,17 +6521,21 @@ bool CardsActivity::dotsTouch() {
 void CardsActivity::drawDots(nxui::Renderer& r) {
     if (!m_dotsOpen) return;
     const float a = easeOut(m_dotsIn);
+    const bool cr = crimson();
     const float ring = 0.8f + 0.2f * std::sin(m_decoTime * 5.f);
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.32f * a));
     const nxui::Rect full = dotsPanel(m_dotsTiles.size());
     // It drops from the dots button: grows from its top-left corner.
     const float s = 0.92f + 0.08f * easeOutBack(m_dotsIn);
     const nxui::Rect p{full.x, full.y - 10.f * (1.f - a), full.width * s, full.height * s};
-    frost(r, p, 28.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
-    r.drawRoundedRectOutline(p, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 28.f, 1.5f);
-    r.drawGradientRect({p.x + 2.f, p.y + 2.f, p.width - 4.f, 70.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
-                       nxui::Color(1.f, 1.f, 1.f, 0.f));
-    if (!m3()) r.drawTriangle({kMenuX - 10.f, kDotsY + 1.f}, {kMenuX + 10.f, kDotsY + 1.f}, {kMenuX, kDotsY - 9.f},
+    if (cr) drawCrimsonFrame(r, p, a);
+    else {
+        frost(r, p, 28.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
+        r.drawRoundedRectOutline(p, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 28.f, 1.5f);
+        r.drawGradientRect({p.x + 2.f, p.y + 2.f, p.width - 4.f, 70.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
+                           nxui::Color(1.f, 1.f, 1.f, 0.f));
+    }
+    if (!m3() && !cr) r.drawTriangle({kMenuX - 10.f, kDotsY + 1.f}, {kMenuX + 10.f, kDotsY + 1.f}, {kMenuX, kDotsY - 9.f},
                    nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a)); // pointing at the button
     if (s < 0.999f) r.pushClipRect(p);
     textMid(r, m_fPill, "Pages", full.x + kDotsPad + 4.f, full.y + kDotsPad + 12.f - 10.f * (1.f - a), kMuted.withAlpha(a), 0.9f);
@@ -6440,14 +6545,17 @@ void CardsActivity::drawDots(nxui::Renderer& r) {
         b.y -= 10.f * (1.f - a);
         const int page = m_settings.pageOrder[(size_t)pos];
         const bool here = page == m_page, focused = m_dotsRow == 0 && m_dotsCol == pos;
-        r.drawRoundedRect(b, here ? kWhite.withAlpha(0.92f * a) : nxui::Color(1.f, 1.f, 1.f, 0.08f * a), b.height * 0.5f);
-        if (focused) r.drawRoundedRectOutline({b.x - 4.f, b.y - 4.f, b.width + 8.f, b.height + 8.f}, accent(ring * a),
-                                              b.height * 0.5f + 4.f, 2.5f);
+        if (cr) drawCrimsonTile(r, b, a, focused, here);
+        else {
+            r.drawRoundedRect(b, here ? kWhite.withAlpha(0.92f * a) : nxui::Color(1.f, 1.f, 1.f, 0.08f * a), b.height * 0.5f);
+            if (focused) r.drawRoundedRectOutline({b.x - 4.f, b.y - 4.f, b.width + 8.f, b.height + 8.f}, accent(ring * a),
+                                                  b.height * 0.5f + 4.f, 2.5f);
+        }
         const std::string n = pageName(page);
         const float ns = fitScale(m_fPill, n, b.width - 14.f, 0.75f);
         const std::string label = fit(m_fPill, n, b.width - 14.f, ns);
         textMid(r, m_fPill, label, b.x + (b.width - measured(m_fPill, label).x * ns) * 0.5f, b.y + b.height * 0.5f,
-                here ? nxui::Color(0.f, 0.f, 0.f, a) : kWhite.withAlpha(a), ns);
+                here && !cr ? nxui::Color(0.f, 0.f, 0.f, a) : kWhite.withAlpha(a), ns);
     }
     // The tiles: an icon on a disc of its colour, its name below; they drop in one by one.
     for (size_t i = 0; i < m_dotsTiles.size(); ++i) {
@@ -6457,11 +6565,15 @@ void CardsActivity::drawDots(nxui::Renderer& r) {
         b.y -= 14.f * (1.f - ta);
         const bool focused = m_dotsRow == 1 + static_cast<int>(i) / kDotsCols && m_dotsCol == static_cast<int>(i) % kDotsCols;
         if (focused) b = scaled(b, 1.05f);
-        r.drawRoundedRect(b, nxui::Color(1.f, 1.f, 1.f, (focused ? 0.14f : 0.06f) * ta), 20.f);
-        r.drawRoundedRectOutline(b, focused ? accent(ring * ta) : nxui::Color(1.f, 1.f, 1.f, 0.10f * ta), 20.f, focused ? 2.5f : 1.f);
+        if (cr) drawCrimsonTile(r, b, ta, focused);
+        else {
+            r.drawRoundedRect(b, nxui::Color(1.f, 1.f, 1.f, (focused ? 0.14f : 0.06f) * ta), 20.f);
+            r.drawRoundedRectOutline(b, focused ? accent(ring * ta) : nxui::Color(1.f, 1.f, 1.f, 0.10f * ta), 20.f, focused ? 2.5f : 1.f);
+        }
         const nxui::Vec2 c{b.x + b.width * 0.5f, b.y + 40.f};
-        r.drawCircle(c, 25.f, t.tone.withAlpha(0.9f * ta), 36);
-        icon(r, t.glyph, c.x, c.y, 26.f, kWhite.withAlpha(ta));
+        if (cr) drawSlantedPanel(r, {c.x - 24.f, c.y - 21.f, 48.f, 42.f}, 8.f, kCrimsonPaper.withAlpha(ta));
+        else r.drawCircle(c, 25.f, t.tone.withAlpha(0.9f * ta), 36);
+        icon(r, t.glyph, c.x, c.y, 26.f, (cr ? kCrimsonInk : kWhite).withAlpha(ta));
         const std::string n = t.name;
         textMid(r, m_fBody, n, b.x + (b.width - measured(m_fBody, n).x * 0.9f) * 0.5f, b.y + 84.f, kWhite.withAlpha(ta), 0.9f);
     }
@@ -6543,19 +6655,26 @@ void CardsActivity::drawPower(nxui::Renderer& r) {
     if (!m_powerOpen) return;
     if (m3()) return drawPowerM3(r);
     const float a = easeOut(m_powerIn);
+    const bool cr = crimson();
     const float ring = 0.8f + 0.2f * std::sin(m_decoTime * 5.f);
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.5f * a));
     const nxui::Rect card = scaled(kPowerCard, 0.94f + 0.06f * easeOutBack(m_powerIn));
-    frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
-    r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
-    r.drawGradientRect({card.x + 2.f, card.y + 2.f, card.width - 4.f, 90.f}, nxui::Color(1.f, 1.f, 1.f, 0.06f * a),
-                       nxui::Color(1.f, 1.f, 1.f, 0.f));
     const float dy = card.y - kPowerCard.y;
-    icon(r, "power", kPowerCard.x + 46.f, kPowerCard.y + 44.f + dy, 30.f, kWhite.withAlpha(a));
-    textMid(r, m_fTitle, "Power", kPowerCard.x + 72.f, kPowerCard.y + 44.f + dy, kWhite.withAlpha(a));
-    const std::string hint = "A Choose    B Back";
-    textMid(r, m_fBody, hint, kPowerCard.x + kPowerCard.width - 36.f - measured(m_fBody, hint).x, kPowerCard.y + 44.f + dy,
-            kMuted.withAlpha(0.8f * a));
+    if (cr) {
+        drawCrimsonFrame(r, card, a);
+        drawCrimsonHeading(r, "Power", "power", card.x + 24.f, card.y + 44.f, card.width - 240.f, a);
+        drawHints(r, card.right() - 34.f, card.y + 44.f, {{"A", "Choose"}, {"B", "Back"}}, a);
+    } else {
+        frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
+        r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+        r.drawGradientRect({card.x + 2.f, card.y + 2.f, card.width - 4.f, 90.f}, nxui::Color(1.f, 1.f, 1.f, 0.06f * a),
+                           nxui::Color(1.f, 1.f, 1.f, 0.f));
+        icon(r, "power", kPowerCard.x + 46.f, kPowerCard.y + 44.f + dy, 30.f, kWhite.withAlpha(a));
+        textMid(r, m_fTitle, "Power", kPowerCard.x + 72.f, kPowerCard.y + 44.f + dy, kWhite.withAlpha(a));
+        const std::string hint = "A Choose    B Back";
+        textMid(r, m_fBody, hint, kPowerCard.x + kPowerCard.width - 36.f - measured(m_fBody, hint).x, kPowerCard.y + 44.f + dy,
+                kMuted.withAlpha(0.8f * a));
+    }
     const int n = std::min<int>(4, static_cast<int>(m_powerItems.size()));
     for (int i = 0; i < n; ++i) {
         // The chosen one rises a little and glows in its colour.
@@ -6566,18 +6685,24 @@ void CardsActivity::drawPower(nxui::Renderer& r) {
         nxui::Rect tile = scaled(powerTile(i), 1.f + 0.05f * lift);
         tile.y += dy - 8.f * lift + 30.f * (1.f - easeOut((m_powerIn - 0.06f * i) / 0.8f)); // they rise in, one by one
         const float ta = a * easeOut((m_powerIn - 0.06f * i) / 0.8f);
-        r.drawRoundedRect({tile.x - 2.f, tile.y + 8.f + 6.f * lift, tile.width + 4.f, tile.height + 4.f},
-                          nxui::Color(0.f, 0.f, 0.f, (0.18f + 0.12f * lift) * ta), 28.f);
-        frost(r, tile, 26.f, nxui::Color(0.12f, 0.14f, 0.19f, (0.6f + 0.15f * lift) * ta));
-        r.drawGradientRect({tile.x + 2.f, tile.y + 2.f, tile.width - 4.f, tile.height * 0.55f},
-                           look.tone.withAlpha(0.20f * lift * ta), look.tone.withAlpha(0.f));
-        r.drawRoundedRectOutline(tile, lift > 0.5f ? accent(ring * ta) : nxui::Color(1.f, 1.f, 1.f, 0.12f * ta), 26.f,
-                                 lift > 0.5f ? 3.f : 1.2f);
+        if (cr) drawCrimsonTile(r, tile, ta, i == m_powerSel);
+        else {
+            r.drawRoundedRect({tile.x - 2.f, tile.y + 8.f + 6.f * lift, tile.width + 4.f, tile.height + 4.f},
+                              nxui::Color(0.f, 0.f, 0.f, (0.18f + 0.12f * lift) * ta), 28.f);
+            frost(r, tile, 26.f, nxui::Color(0.12f, 0.14f, 0.19f, (0.6f + 0.15f * lift) * ta));
+            r.drawGradientRect({tile.x + 2.f, tile.y + 2.f, tile.width - 4.f, tile.height * 0.55f},
+                               look.tone.withAlpha(0.20f * lift * ta), look.tone.withAlpha(0.f));
+            r.drawRoundedRectOutline(tile, lift > 0.5f ? accent(ring * ta) : nxui::Color(1.f, 1.f, 1.f, 0.12f * ta), 26.f,
+                                     lift > 0.5f ? 3.f : 1.2f);
+        }
         // Its icon on a disc of its colour.
         const nxui::Vec2 c{tile.x + tile.width * 0.5f, tile.y + 78.f};
-        r.drawCircle(c, 44.f + 4.f * lift, look.tone.withAlpha((0.22f + 0.15f * lift) * ta), 40);
-        r.drawCircle(c, 34.f, look.tone.withAlpha(0.9f * ta), 40);
-        icon(r, look.glyph, c.x, c.y, 34.f, kWhite.withAlpha(ta));
+        if (cr) drawSlantedPanel(r, {c.x - 36.f, c.y - 30.f, 72.f, 60.f}, 15.f, kCrimsonPaper.withAlpha(ta));
+        else {
+            r.drawCircle(c, 44.f + 4.f * lift, look.tone.withAlpha((0.22f + 0.15f * lift) * ta), 40);
+            r.drawCircle(c, 34.f, look.tone.withAlpha(0.9f * ta), 40);
+        }
+        icon(r, look.glyph, c.x, c.y, 34.f, (cr ? kCrimsonInk : kWhite).withAlpha(ta));
         const std::string name = look.name;
         textMid(r, m_fLabel, name, tile.x + (tile.width - measured(m_fLabel, name).x) * 0.5f, tile.y + 150.f, kWhite.withAlpha(ta));
         const std::string about = fit(m_fBody, look.about, tile.width - 20.f, 0.85f);
@@ -7218,8 +7343,11 @@ void CardsActivity::drawCompanionQr(nxui::Renderer& r) {
     if (!m_qrOpen) return;
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.55f));
     const nxui::Rect card{330.f, 110.f, 620.f, 490.f};
-    frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f));
-    r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f), 34.f, 1.5f);
+    if (crimson()) drawCrimsonFrame(r, card, 1.f);
+    else {
+        frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f));
+        r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f), 34.f, 1.5f);
+    }
     icon(r, "friends", card.x + 46.f, card.y + 46.f, 28.f, kWhite);
     textMid(r, m_fTitle, "Companion app", card.x + 72.f, card.y + 46.f, kWhite);
     const std::string hint = "B Close";
@@ -7421,9 +7549,8 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     float bass = 0.f;
     for (int i = 0; i < 8; ++i) bass += m_viz[(size_t)i] / 8.f;
     m_musicBass += (bass - m_musicBass) * 0.25f;
-    // The look: Material 3, Soft and Snow take their colours here too (as the other screens do).
-    const bool md = m3();
-    const nxui::Color ink = md ? m_m3.onSurface : kWhite, quiet = md ? m_m3.onSurfaceVar : kMuted;
+    const bool md = m3(), cr = crimson();
+    const nxui::Color ink = md ? m_m3.onSurface : kWhite, quiet = md ? m_m3.onSurfaceVar : cr ? kCrimsonGray : kMuted;
     const nxui::Color tile = md ? m_m3.surfaceHigh : nxui::Color(1.f, 1.f, 1.f, 0.08f);
     const nxui::Color track = md ? m_m3.secondaryC : nxui::Color(1.f, 1.f, 1.f, 0.16f);
     auto hue = [&](float al) { return md ? m_m3.primary.withAlpha(al) : accent(al); };
@@ -7431,32 +7558,46 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
 
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.5f * a));
     const nxui::Rect card = scaled(kMusicCard, 0.95f + 0.05f * easeOutBack(m_musicIn));
-    frost(r, card, md ? 44.f : 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
-    if (!md) {
-        r.drawRoundedRectOutline(card, track.withAlpha(track.a * a), 34.f, 1.5f);
-        r.drawGradientRect({card.x + 2.f, card.y + 2.f, card.width - 4.f, 90.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
-                           nxui::Color(1.f, 1.f, 1.f, 0.f));
+    if (cr) {
+        drawCrimsonFrame(r, card, a);
+    } else {
+        frost(r, card, md ? 44.f : 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
+        if (!md) {
+            r.drawRoundedRectOutline(card, track.withAlpha(track.a * a), 34.f, 1.5f);
+            r.drawGradientRect({card.x + 2.f, card.y + 2.f, card.width - 4.f, 90.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
+                               nxui::Color(1.f, 1.f, 1.f, 0.f));
+        }
     }
     const float dy = card.y - kMusicCard.y;
-    icon(r, "music", kMusicCard.x + 46.f, kMusicCard.y + 46.f + dy, 28.f, ink.withAlpha(a));
-    textMid(r, m_fTitle, "Music", kMusicCard.x + 72.f, kMusicCard.y + 46.f + dy, ink.withAlpha(a));
-    const std::string hint = "A Choose    B Back";
-    textMid(r, m_fBody, hint, kMusicCard.x + kMusicCard.width - 36.f - measured(m_fBody, hint).x, kMusicCard.y + 46.f + dy,
-            quiet.withAlpha(0.8f * a));
+    if (cr) {
+        drawCrimsonHeading(r, "Music", "music", card.x + 26.f, card.y + 43.f, 290.f, a);
+        drawHints(r, card.right() - 34.f, card.y + 43.f, {{"A", "Choose"}, {"B", "Back"}}, a);
+    } else {
+        icon(r, "music", kMusicCard.x + 46.f, kMusicCard.y + 46.f + dy, 28.f, ink.withAlpha(a));
+        textMid(r, m_fTitle, "Music", kMusicCard.x + 72.f, kMusicCard.y + 46.f + dy, ink.withAlpha(a));
+        const std::string hint = "A Choose    B Back";
+        textMid(r, m_fBody, hint, kMusicCard.x + kMusicCard.width - 36.f - measured(m_fBody, hint).x, kMusicCard.y + 46.f + dy,
+                quiet.withAlpha(0.8f * a));
+    }
 
     // The record: it turns while the music plays, its glow beats with the bass.
     const nxui::Vec2 c{kMusicCard.x + 190.f, 262.f + dy};
     const float R = 122.f;
+    if (cr) {
+        drawCrimsonCut(r, {c.x - 144.f, c.y - 117.f, 289.f, 228.f}, -20.f, kCrimsonBurgundy.withAlpha(a));
+        r.drawConvexPolygon({{c.x - 139.f, c.y + 102.f}, {c.x + 147.f, c.y + 64.f},
+                             {c.x + 119.f, c.y + 122.f}}, kCrimsonRed.withAlpha(a));
+    }
     r.drawCircle(c, R + 10.f + 26.f * m_musicBass, hue(0.10f * a + 0.22f * m_musicBass * a), 64);
-    r.drawCircle(c, R + 4.f, nxui::Color(1.f, 1.f, 1.f, 0.10f * a), 64);
-    r.drawCircle(c, R, nxui::Color(0.03f, 0.03f, 0.05f, 0.96f * a), 64);
+    r.drawCircle(c, R + 4.f, (cr ? kCrimsonPaper : kWhite).withAlpha((cr ? 0.9f : 0.10f) * a), 64);
+    r.drawCircle(c, R, cr ? kCrimsonInk.withAlpha(a) : nxui::Color(0.03f, 0.03f, 0.05f, 0.96f * a), 64);
     for (float g = R - 8.f; g > 56.f; g -= 9.f) // its grooves
         r.drawRoundedRectOutline({c.x - g, c.y - g, g * 2.f, g * 2.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a), g, 1.f);
     for (int k = 0; k < 2; ++k) { // light on it, turning
         const float th = m_musicSpin + 3.14159265f * static_cast<float>(k);
         const nxui::Vec2 p1{c.x + std::cos(th - 0.28f) * (R - 6.f), c.y + std::sin(th - 0.28f) * (R - 6.f)};
         const nxui::Vec2 p2{c.x + std::cos(th + 0.28f) * (R - 6.f), c.y + std::sin(th + 0.28f) * (R - 6.f)};
-        r.drawTriangle(c, p1, p2, nxui::Color(1.f, 1.f, 1.f, 0.07f * a));
+        r.drawConvexPolygon({c, p1, p2}, nxui::Color(1.f, 1.f, 1.f, 0.07f * a));
     }
     // Its label fills the middle, up to the first groove (59): the cover, or the colour with the note.
     constexpr float kLabel = 56.f;
@@ -7496,11 +7637,13 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     const float songAt = spot ? switubePos() : m_settings.music ? m_audio.position() : 0.f;
     const float done = length > 0.f && (spot || m_settings.music) ? clamp01(songAt / length) : 0.f;
     const nxui::Rect bar{kMusicInfoX, 252.f + dy, kMusicInfoW, 6.f};
-    r.drawRoundedRect(bar, track.withAlpha(track.a * a), 3.f);
+    r.drawRoundedRect(bar, cr ? kCrimsonGray.withAlpha(0.56f * a) : track.withAlpha(track.a * a), cr ? 0.f : 3.f);
     const float shownDone = spot && m_musicSeekDrag && m_musicSeekTargetMs >= 0 && m_sp.durationMs > 0
         ? clamp01(static_cast<float>(m_musicSeekTargetMs) / m_sp.durationMs) : done;
-    r.drawRoundedRect({bar.x, bar.y, bar.width * shownDone, bar.height}, hue(a), 3.f);
-    r.drawCircle({bar.x + bar.width * shownDone, bar.y + 3.f}, 7.f, ink.withAlpha(a), 20);
+    r.drawRoundedRect({bar.x, bar.y, bar.width * shownDone, bar.height}, hue(a), cr ? 0.f : 3.f);
+    if (cr)
+        drawSlantedPanel(r, {bar.x + bar.width * shownDone - 7.f, bar.y - 4.f, 14.f, 14.f}, 4.f, ink.withAlpha(a));
+    else r.drawCircle({bar.x + bar.width * shownDone, bar.y + 3.f}, 7.f, ink.withAlpha(a), 20);
     textMid(r, m_fBody, clockText(songAt), kMusicInfoX, 278.f + dy, quiet.withAlpha(a), 0.85f);
     const std::string total = length > 0.f ? clockText(length) : std::string("-:--");
     textMid(r, m_fBody, total, kMusicInfoX + kMusicInfoW - measured(m_fBody, total).x * 0.85f, 278.f + dy, quiet.withAlpha(a), 0.85f);
@@ -7512,6 +7655,16 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
         const bool on = spot ? (i == 0 && m_sp.shuffle) || (i == 4 && m_sp.repeat != 0)
                              : (i == 0 && m_settings.shuffle) || (i == 4 && m_settings.repeat);
         const float d = i == 2 ? 66.f : 48.f;
+        if (cr) {
+            const bool focus = m_musicZone == 0 && m_musicCol == i;
+            const nxui::Rect key{b.x - d * 0.5f, b.y - d * 0.35f, d, d * 0.70f};
+            if (i == 2) {
+                drawSlantedPanel(r, key.expanded(3.f), 12.f, (focus ? kCrimsonRed : kCrimsonBurgundy).withAlpha(a));
+                drawSlantedPanel(r, key, 11.f, kCrimsonPaper.withAlpha(a));
+            } else drawCrimsonTile(r, key, a, focus, on);
+            icon(r, glyphs[i], b.x, b.y, i == 2 ? 28.f : 22.f, (i == 2 ? kCrimsonInk : kCrimsonPaper).withAlpha(a));
+            continue;
+        }
         r.drawCircle(b, d * 0.5f, i == 2 ? (md ? m_m3.primary.withAlpha(a) : kWhite.withAlpha(0.94f * a)) : on ? hue(0.4f * a) : tile.withAlpha(tile.a * a), 40);
         if (m_musicZone == 0 && m_musicCol == i) { // (Material 3: the ring right on its edge)
             const float o = md ? 3.f : 5.f;
@@ -7522,12 +7675,15 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     // The volume.
     const nxui::Rect vol = musicVolume(dy);
     icon(r, "speaker", kMusicInfoX + 14.f, vol.y + 4.f, 22.f, ink.withAlpha(0.85f * a));
-    r.drawRoundedRect(vol, track.withAlpha(track.a * a), 4.f);
+    r.drawRoundedRect(vol, cr ? kCrimsonGray.withAlpha(0.56f * a) : track.withAlpha(track.a * a), cr ? 0.f : 4.f);
     const int volume = spot ? std::max(0, m_sp.volume) : m_settings.musicVolume;
     const float v = static_cast<float>(volume) / 100.f;
-    r.drawRoundedRect({vol.x, vol.y, vol.width * v, vol.height}, md ? hue(a) : kWhite.withAlpha(0.9f * a), 4.f);
-    r.drawCircle({vol.x + vol.width * v, vol.y + 4.f}, m_musicZone == 1 ? 11.f : 9.f, ink.withAlpha(a), 24);
-    if (m_musicZone == 1)
+    r.drawRoundedRect({vol.x, vol.y, vol.width * v, vol.height}, md || cr ? hue(a) : kWhite.withAlpha(0.9f * a), cr ? 0.f : 4.f);
+    if (cr)
+        drawSlantedPanel(r, {vol.x + vol.width * v - 8.f, vol.y - 4.f, 16.f, 16.f}, 5.f,
+                         (m_musicZone == 1 ? kCrimsonRed : kCrimsonPaper).withAlpha(a));
+    else r.drawCircle({vol.x + vol.width * v, vol.y + 4.f}, m_musicZone == 1 ? 11.f : 9.f, ink.withAlpha(a), 24);
+    if (m_musicZone == 1 && !cr)
         r.drawRoundedRectOutline({vol.x - 10.f, vol.y - 14.f, vol.width + 20.f, 36.f}, hue(ring * a), 18.f, 2.f);
     const std::string pct = spot && m_sp.volume < 0 ? std::string("-") : std::to_string(volume) + "%";
     textMid(r, m_fBody, pct, vol.x + vol.width + 18.f, vol.y + 4.f, quiet.withAlpha(a), 0.9f);
@@ -7537,10 +7693,13 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     const float rowHeight = spot ? kQueueRowH : kMusicRowH;
     const float headingY = spot ? kQueueHeading : 106.f;
     r.drawRect({kMusicListX - 22.f, headingY + 6.f + dy, 1.f, kMusicListBottom - headingY},
-               md ? m_m3.outline.withAlpha(0.4f * a) : nxui::Color(1.f, 1.f, 1.f, 0.10f * a));
-    icon(r, "playlist", kMusicListX + 10.f, headingY + dy, 20.f, quiet.withAlpha(a));
+               md ? m_m3.outline.withAlpha(0.4f * a) : cr ? kCrimsonBurgundy.withAlpha(a) : nxui::Color(1.f, 1.f, 1.f, 0.10f * a));
+    if (cr) drawSlantedPanel(r, {kMusicListX - 4.f, headingY - 16.f + dy, std::min(187.f, kMusicListW), 32.f}, 10.f, kCrimsonBurgundy.withAlpha(a));
+    icon(r, "playlist", kMusicListX + 10.f, headingY + dy, 20.f, (cr ? ink : quiet).withAlpha(a));
     textMid(r, m_fPill, spot ? "YouTube Music" : "Playlist", kMusicListX + 30.f, headingY + dy, ink.withAlpha(a), 0.9f);
     const int songs = static_cast<int>(spot ? m_sp.queue.size() : titles.size());
+    if (cr && !spot && songs == 0)
+        textMid(r, m_fBody, "No songs", kMusicListX + 10.f, listTop + 22.f + dy, quiet.withAlpha(a));
     if (spot) {
         textMid(r, m_fBody, "Queue", kMusicListX, headingY + 28.f + dy, quiet.withAlpha(a), 0.9f);
         textMid(r, m_fBody, "Playlists", kMusicListX + 164.f, headingY + 28.f + dy, hue(a), 0.82f);
@@ -7564,14 +7723,18 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
         if (row.y + row.height < listTop + dy || row.y > kMusicListBottom + dy) continue;
         const bool current = spot ? m_sp.active && i == m_sp.queueIndex : i == now && m_settings.music;
         const bool chosen = m_musicZone == 2 && m_musicRow == i;
-        if (current || chosen) r.drawRoundedRect(row, md ? m_m3.secondaryC.withAlpha((chosen ? 1.f : 0.55f) * a) : nxui::Color(1.f, 1.f, 1.f, (chosen ? 0.12f : 0.06f) * a), 14.f);
-        if (chosen) r.drawRoundedRectOutline(row, hue(ring * a), 14.f, 2.f);
+        if (cr) {
+            if (current || chosen) drawCrimsonTile(r, row, a, chosen, current);
+        } else {
+            if (current || chosen) r.drawRoundedRect(row, md ? m_m3.secondaryC.withAlpha((chosen ? 1.f : 0.55f) * a) : nxui::Color(1.f, 1.f, 1.f, (chosen ? 0.12f : 0.06f) * a), 14.f);
+            if (chosen) r.drawRoundedRectOutline(row, hue(ring * a), 14.f, 2.f);
+        }
         const float cy = row.y + row.height * 0.5f;
         const auto& title = spot ? m_sp.queue[i].title : titles[i];
         const bool hasArtist = spot && !m_sp.queue[i].artist.empty();
         textMid(r, m_fBody, std::to_string(i + 1), row.x + 10.f, cy, quiet.withAlpha(0.7f * a), 0.8f);
         textMid(r, m_fPill, fit(m_fPill, title, row.width - (spot ? 94.f : 80.f), 0.9f), row.x + 36.f, cy - (hasArtist ? 9.f : 0.f),
-                current ? hue(a) : ink.withAlpha(a), 0.9f);
+                current && !cr ? hue(a) : ink.withAlpha(a), 0.9f);
         if (hasArtist)
             textMid(r, m_fBody, fit(m_fBody, m_sp.queue[i].artist, row.width - 80.f, 0.78f),
                     row.x + 36.f, cy + 11.f, quiet.withAlpha(a), 0.78f);
@@ -7593,8 +7756,14 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
         const float h = 4.f + 118.f * lv;
         const nxui::Rect b{left + i * step + 3.f, baseY - h, bw, h};
         const nxui::Color col = nxui::Color::lerp(hue(1.f), ink, lv * 0.45f);
-        r.drawRoundedRect(b, col.withAlpha((0.55f + 0.45f * lv) * a), std::min(bw * 0.5f, 5.f));
-        r.drawRoundedRect({b.x, baseY + 6.f, bw, h * 0.28f}, col.withAlpha(0.14f * a), std::min(bw * 0.5f, 4.f));
+        if (cr) {
+            const auto barColor = i % 4 == 0 ? kCrimsonPaper : kCrimsonRed;
+            drawSlantedPanel(r, b, 3.f, barColor.withAlpha(a));
+            r.drawRect({b.x, baseY + 6.f, bw, h * 0.28f}, kCrimsonBurgundy.withAlpha(a));
+        } else {
+            r.drawRoundedRect(b, col.withAlpha((0.55f + 0.45f * lv) * a), std::min(bw * 0.5f, 5.f));
+            r.drawRoundedRect({b.x, baseY + 6.f, bw, h * 0.28f}, col.withAlpha(0.14f * a), std::min(bw * 0.5f, 4.f));
+        }
     }
 }
 
@@ -7825,26 +7994,13 @@ void CardsActivity::buildSettings() {
     m_sheet.push_back(std::move(home));
 
     Section look{"Look", "gear", {}};
-    look.rows.push_back(choice("Style", [this]() { return std::string(kStyleNames[std::clamp(m_settings.style, 0, kStyles - 1)]); },
-        [this, save](int d) {
-            m_settings.style = (m_settings.style + d + kStyles) % kStyles;
-            applyLayout(m3(), halo());
-            save();
-        }, "Material 3: a rail, big round shapes and the colours of the chosen game"));
+    look.rows.push_back(info("Style", []() { return std::string(kP5RName); }));
     look.rows.push_back(choice("Layout", [this]() { return std::string(halo() ? "Halo" : "Default"); },
         [this, save](int) {
             m_settings.layout = halo() ? 0 : 1;
-            applyLayout(m3(), halo());
+            applyLayout(m3(), halo(), crimson());
             save();
         }, "Halo: the chosen game in the middle, the others either side"));
-    if (!m3()) look.rows.push_back(choice("Highlight colour", // (Material 3 and Soft: the game's colour)
-        [this]() { return std::string(kAccents[std::clamp(m_settings.accent, 0, kAccentCount - 1)].name); },
-        [this, save](int d) {
-            m_settings.accent = (m_settings.accent + d + kAccentCount) % kAccentCount;
-            applyTheme(); // HomeNX's screens in CardsNX too
-            save();
-        },
-        "The ring around what's chosen"));
     look.rows.push_back(choice("Launch animation",
         [this]() { return std::string(kLaunchNames[std::clamp(m_settings.launchStyle, 0, kLaunchStyles - 1)]); },
         [this, save](int d) {
@@ -8744,8 +8900,11 @@ void CardsActivity::drawLog(nxui::Renderer& r) {
     const float a = easeOut(m_logIn);
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.5f * a));
     const nxui::Rect card = scaled(kPickCard, 0.95f + 0.05f * easeOutBack(m_logIn));
-    frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.88f * a));
-    r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+    if (crimson()) drawCrimsonFrame(r, card, a);
+    else {
+        frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.88f * a));
+        r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+    }
     icon(r, "sort", card.x + 46.f, card.y + 46.f, 26.f, kWhite.withAlpha(a));
     textMid(r, m_fTitle, "Update log", card.x + 72.f, card.y + 46.f, kWhite.withAlpha(a));
     const std::string hint = "Up / Down Scroll    B Back";
@@ -9136,7 +9295,9 @@ void CardsActivity::drawMessage(nxui::Renderer& r) {
         const float w = std::max(measured(m_fBody, first).x, measured(m_fBody, second).x) + 44.f;
         const float h = second.empty() ? 42.f : 68.f;
         const nxui::Rect pill{640.f - w * 0.5f, 450.f + 10.f * (1.f - a) - (h - 42.f) * 0.5f - (m_moving ? 52.f : 0.f), w, h};
-        if (m3()) { // Material 3: a snackbar, the surface's colours the other way round
+        if (crimson()) {
+            drawCrimsonFrame(r, pill, a);
+        } else if (m3()) { // Material 3: a snackbar, the surface's colours the other way round
             r.drawRoundedRect(pill, m_m3.onSurface.withAlpha(a), 10.f);
         } else {
             frost(r, pill, 21.f, nxui::Color(0.06f, 0.07f, 0.10f, 0.75f * a));
@@ -9315,7 +9476,7 @@ void CardsActivity::drawTask(nxui::Renderer& r) {
     if (m_task == Task::None) return;
     const TaskView v = taskView();
     const float a = easeOut(m_taskIn);
-    const bool md = m3();
+    const bool md = m3(), cr = crimson();
     const nxui::Color ink = md ? m_m3.onSurface : kWhite, quiet = md ? m_m3.onSurfaceVar : kMuted;
     const nxui::Color hue = md ? m_m3.primary : accent();
     const float motion = m_settings.motion ? 1.f : 0.f;
@@ -9323,11 +9484,14 @@ void CardsActivity::drawTask(nxui::Renderer& r) {
     const nxui::Rect box = scaled(kTaskBox, 0.94f + 0.06f * a);
     r.drawRoundedRect({box.x - 4.f, box.y + 12.f, box.width + 8.f, box.height + 4.f}, nxui::Color(0.f, 0.f, 0.f, 0.3f * a),
                       32.f); // its shadow
-    frost(r, box, md ? 40.f : 28.f, nxui::Color(0.10f, 0.11f, 0.15f, 0.9f * a));
-    if (!md) {
-        r.drawRoundedRectOutline(box, nxui::Color(1.f, 1.f, 1.f, 0.14f * a), 28.f, 1.5f);
-        r.drawGradientRect({box.x + 2.f, box.y + 2.f, box.width - 4.f, 80.f}, nxui::Color(1.f, 1.f, 1.f, 0.06f * a),
-                           nxui::Color(1.f, 1.f, 1.f, 0.f)); // a sheen
+    if (cr) drawCrimsonFrame(r, box, a);
+    else {
+        frost(r, box, md ? 40.f : 28.f, nxui::Color(0.10f, 0.11f, 0.15f, 0.9f * a));
+        if (!md) {
+            r.drawRoundedRectOutline(box, nxui::Color(1.f, 1.f, 1.f, 0.14f * a), 28.f, 1.5f);
+            r.drawGradientRect({box.x + 2.f, box.y + 2.f, box.width - 4.f, 80.f}, nxui::Color(1.f, 1.f, 1.f, 0.06f * a),
+                               nxui::Color(1.f, 1.f, 1.f, 0.f)); // a sheen
+        }
     }
     const float left = box.x + 34.f, textW = box.width - 68.f;
     // What it is: its icon in a slowly turning shape, ripples going out from it while it works.
@@ -9339,7 +9503,9 @@ void CardsActivity::drawTask(nxui::Renderer& r) {
         r.drawRoundedRectOutline({cx - rad, cy - rad, rad * 2.f, rad * 2.f}, hue.withAlpha(0.35f * (1.f - t) * a), rad, 2.f);
     }
     r.popClipRect();
-    if (md) {
+    if (cr) {
+        drawCrimsonHeading(r, v.title, v.icon, left, cy, textW, a);
+    } else if (md) {
         drawBumpy(r, cx, cy, 34.f, 8, 0.09f, m_m3.primaryC.withAlpha(a), spin);
         icon(r, v.icon, cx, cy, 34.f, m_m3.onPrimaryC.withAlpha(a));
     } else {
@@ -9347,7 +9513,7 @@ void CardsActivity::drawTask(nxui::Renderer& r) {
         icon(r, v.icon, cx, cy, 34.f, kWhite.withAlpha(a));
     }
     if (md && m_headFont) textMid(r, m_fHead, fit(m_fHead, v.title, textW - 90.f, 0.8f), cx + 56.f, cy, ink.withAlpha(a), 0.8f);
-    else textMid(r, m_fTitle, v.title, cx + 56.f, cy, ink.withAlpha(a));
+    else if (!cr) textMid(r, m_fTitle, v.title, cx + 56.f, cy, ink.withAlpha(a));
     // Where it's got to, the line, then the details.
     float y = box.y + 150.f;
     for (const std::string& line : wrap(m_fLabel, v.status, textW)) {
@@ -9610,13 +9776,19 @@ void CardsActivity::drawNews(nxui::Renderer& r) {
     const float a = easeOut(m_newsIn);
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.45f * a));
     const nxui::Rect sheet = scaled(kSheet, 0.95f + 0.05f * a);
-    frost(r, sheet, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.88f * a));
-    r.drawRoundedRectOutline(sheet, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
-    r.drawGradientRect({sheet.x + 2.f, sheet.y + 2.f, sheet.width - 4.f, 80.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
-                       nxui::Color(1.f, 1.f, 1.f, 0.f));
+    const bool cr = crimson();
     const float dy = sheet.y - kSheet.y;
-    icon(r, "news", kSecX + 20.f, kSheet.y + 46.f + dy, 30.f, kWhite.withAlpha(a));
-    textMid(r, m_fTitle, "News", kSecX + 46.f, kSheet.y + 46.f + dy, kWhite.withAlpha(a));
+    if (cr) {
+        drawCrimsonFrame(r, sheet, a);
+        drawCrimsonHeading(r, "News", "news", kSecX, kSheet.y + 46.f + dy, 350.f, a);
+    } else {
+        frost(r, sheet, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.88f * a));
+        r.drawRoundedRectOutline(sheet, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
+        r.drawGradientRect({sheet.x + 2.f, sheet.y + 2.f, sheet.width - 4.f, 80.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
+                           nxui::Color(1.f, 1.f, 1.f, 0.f));
+        icon(r, "news", kSecX + 20.f, kSheet.y + 46.f + dy, 30.f, kWhite.withAlpha(a));
+        textMid(r, m_fTitle, "News", kSecX + 46.f, kSheet.y + 46.f + dy, kWhite.withAlpha(a));
+    }
     const std::string hint = "Up/Down Choose    ZL/ZR Scroll    B Back";
     textMid(r, m_fBody, hint, kSheet.x + kSheet.width - 30.f - measured(m_fBody, hint).x, kSheet.y + 46.f + dy,
             kMuted.withAlpha(0.8f * a));
@@ -9638,8 +9810,11 @@ void CardsActivity::drawNews(nxui::Renderer& r) {
         if (row.y > kRowsBottom + dy || row.y + row.height < kSheetTop + dy) continue;
         const NewsItem& n = m_newsItems[i];
         const bool on = static_cast<int>(i) == m_newsSel;
-        r.drawRoundedRect(row, nxui::Color(1.f, 1.f, 1.f, (on ? 0.14f : 0.04f) * a), 16.f);
-        if (on) r.drawRoundedRectOutline(row, accent(ring * a), 16.f, 2.f);
+        if (cr) drawCrimsonTile(r, row, a, on);
+        else {
+            r.drawRoundedRect(row, nxui::Color(1.f, 1.f, 1.f, (on ? 0.14f : 0.04f) * a), 16.f);
+            if (on) r.drawRoundedRectOutline(row, accent(ring * a), 16.f, 2.f);
+        }
         if (n.unread) r.drawCircle({row.x + 14.f, row.y + 22.f}, 5.f, kGreen.withAlpha(a), 16);
         r.drawText(fit(m_fPill, n.title, row.width - 40.f), {row.x + 26.f, row.y + 9.f}, &m_fPill, kWhite.withAlpha(a));
         r.drawText(fit(m_fBody, n.topic, (row.width - 40.f) / 0.85f, 0.85f), {row.x + 26.f, row.y + 37.f}, &m_fBody,
@@ -9783,6 +9958,8 @@ void CardsActivity::keepTextCachesSmall() {
         if (m_fHead.cacheEntryCount() > 40 || m_fHead.cacheBytes() > static_cast<std::size_t>((1u << 20) * scale2))
             m_fHead.trimCache(28, 3u << 18);
     }
+    if (crimson() && m_crimsonHeadline.cacheBytes() > (1u << 20))
+        m_crimsonHeadline.trimCache(24, 768u << 10);
 #ifdef SWITCHU_MENU
     // Discord, Social and the keyboard draw with HomeNX's font: nothing trimmed
     // its cache, and once full no new channel names or messages showed.
@@ -9900,11 +10077,10 @@ bool CardsActivity::updateSheet(float dt) {
     if (in.isDown(B::B)) {
         if (m_sheetOnRows) {
             m_sheetOnRows = false;
-            m_audio.play("navigation");
         } else {
             m_sheetOpen = false;
-            m_audio.play("hide_modal");
         }
+        m_audio.play("hide_modal");
         return true;
     }
     if (!m_sheetOnRows) {
@@ -9912,7 +10088,7 @@ bool CardsActivity::updateSheet(float dt) {
         if (down) goSection(m_sheetSec + 1);
         if ((right || in.isDown(B::A)) && !rows().empty()) {
             m_sheetOnRows = true;
-            m_audio.play("navigation");
+            m_audio.play(in.isDown(B::A) ? "activation" : "navigation");
         }
         return true;
     }
@@ -10132,7 +10308,8 @@ bool CardsActivity::handleTouch() {
     }
 
     if (in.touchDown()) {
-        m_touchOnCards = m3() ? !m_railWant && y > 140.f && y < 526.f && x > 112.f : y > 100.f && y < 490.f;
+        m_touchOnCards = crimson() ? kCrimsonRail.contains(x, y)
+                                   : m3() ? !m_railWant && y > 140.f && y < 526.f && x > 112.f : y > 100.f && y < 490.f;
         m_touchScroll = m_scroll;
         m_dragging = false;
     }
@@ -10231,6 +10408,22 @@ bool CardsActivity::handleTouch() {
             m_zone = Zone::Top;
             m_topSel = hit;
             activateTop(hit);
+        }
+        return true;
+    }
+    if (crimson()) {
+        if (kCrimsonPoster.contains(x, y) && current()) {
+            m_zone = Zone::Cards;
+            press(1, sel());
+            play();
+            return true;
+        }
+        for (int slot : bottomSlots()) {
+            if (!kCrimsonActions[slot].contains(x, y)) continue;
+            m_zone = Zone::Bottom;
+            m_bottomSel = slot;
+            activateBottom(slot);
+            return true;
         }
         return true;
     }
@@ -11312,13 +11505,27 @@ void CardsActivity::onUpdate(float dt) {
                 m_bottomSel = next;
             }
         }
-        if (upDown && m_zone != Zone::Top) {
+        if (crimson()) {
+            if (upDown && m_zone != Zone::Top) {
+                m_zone = m_zone == Zone::Cards ? Zone::Bottom : Zone::Top;
+                m_audio.play("navigation");
+            }
+            if (downDown && m_zone != Zone::Cards) {
+                m_zone = m_zone == Zone::Top ? Zone::Bottom : Zone::Cards;
+                m_audio.play("navigation");
+            }
+        } else if (upDown && m_zone != Zone::Top) {
             m_zone = m_zone == Zone::Bottom ? Zone::Cards : Zone::Top;
             m_audio.play("navigation");
         }
-        if (downDown && m_zone != Zone::Bottom) {
+        if (!crimson() && downDown && m_zone != Zone::Bottom) {
             m_zone = m_zone == Zone::Top ? Zone::Cards : Zone::Bottom;
             m_audio.play("navigation");
+        }
+        if (crimson() && m_zone == Zone::Bottom) {
+            const auto slots = bottomSlots();
+            if (std::find(slots.begin(), slots.end(), m_bottomSel) == slots.end())
+                m_bottomSel = slots.front();
         }
         if (aDown) {
             if (m_zone == Zone::Cards) {
@@ -11362,8 +11569,7 @@ void CardsActivity::draw(nxui::Renderer& r) {
     m_drawMarkTick = armGetSystemTick();
     m_drawMarkMs = 0.f;
     m_drawMarkName = "";
-    applyLayout(m3(), halo());
-    if (m3() || m_introOpen) updateM3(); // (the intro shows the styles in the game's colours)
+    applyLayout(m3(), halo(), crimson());
     drawStep("draw: the background");
     drawBackground(r);
     drawStep("draw: the cards");
@@ -11379,7 +11585,7 @@ void CardsActivity::draw(nxui::Renderer& r) {
     // made the first seconds GPU-bound (the menu's own slow-GPU fallback used
     // to catch it a moment later and stay plain for the whole session). Here
     // the fancy glass only comes back once HOME is running steady.
-    m_frosted = !g_safeStart && r.gpu().offscreenReady() && !m_gpuSlow && m_time > 1.5f;
+    m_frosted = !crimson() && !g_safeStart && r.gpu().offscreenReady() && !m_gpuSlow && m_time > 1.5f;
     static const bool firstDraw = (startStep("first frame being drawn"), true);
     (void)firstDraw;
     if (m_frosted) {
@@ -11396,7 +11602,7 @@ void CardsActivity::draw(nxui::Renderer& r) {
         m_blurAge = 1000; // made at once when it's back
     }
     drawStep("draw: the cards' extras");
-    drawCardExtras(r);
+    if (!crimson()) drawCardExtras(r);
     drawStep("draw: the bar and the panel");
     // Launching: the bar and the panel go first.
     const int leaveStyle = launchStyle();
@@ -11410,7 +11616,7 @@ void CardsActivity::draw(nxui::Renderer& r) {
     if (m_moving) { // what Move does
         const std::string hint = "Move it with  < >      A  Done      B  Put it back";
         const float w = measured(m_fBody, hint).x + 44.f;
-        const nxui::Rect pill{640.f - w * 0.5f, 452.f, w, 40.f};
+        const nxui::Rect pill{640.f - w * 0.5f, crimson() ? 464.f : 452.f, w, 40.f};
         frost(r, pill, 20.f, nxui::Color(0.06f, 0.07f, 0.10f, 0.7f));
         r.drawRoundedRectOutline(pill, accent(0.6f), 20.f, 1.5f);
         textMid(r, m_fBody, hint, pill.x + 22.f, pill.y + 20.f, kWhite);
@@ -11487,7 +11693,7 @@ void CardsActivity::drawGameCard(nxui::Renderer& r, float alpha) {
         textMid(r, m_fBody, label, chip.x + 42.f, chip.y + 18.f, m_m3.onSurface.withAlpha(alpha), scale);
         return;
     }
-    const nxui::Rect strip{186.f, 88.f, 907.f, 28.f};
+    const nxui::Rect strip = crimson() ? nxui::Rect{50.f, 677.f, 447.f, 30.f} : nxui::Rect{186.f, 88.f, 907.f, 28.f};
     frost(r, strip, 8.f, glassTint(alpha));
     r.drawGradientRect({strip.x + 2.f, strip.y + 2.f, strip.width - 4.f, 10.f},
         nxui::Color(1.f, 1.f, 1.f, 0.07f * alpha), nxui::Color(1.f, 1.f, 1.f, 0.f));
@@ -11522,6 +11728,10 @@ void CardsActivity::icon(nxui::Renderer& r, const char* name, float cx, float cy
 }
 
 void CardsActivity::frost(nxui::Renderer& r, const nxui::Rect& rect, float radius, const nxui::Color& tint) {
+    if (crimson() && !m_keepGlass) {
+        r.drawRoundedRect(rect, kCrimsonInk.withAlpha(std::min(1.f, 1.5f * tint.a)), std::min(radius, 5.f));
+        return;
+    }
     if (m3() && !m_keepGlass) { // Material 3 / Soft: their own surface instead of glass (as see-through as the glass was)
         const float k = std::min(1.f, tint.a / 0.86f);
         if (soft() && k > 0.9f) softSurface(r, rect, radius, m_m3.surfaceC, k);
@@ -11536,6 +11746,15 @@ void CardsActivity::glassCircle(nxui::Renderer& r, float cx, float cy, float d, 
                                 float iconSize, float a, float pressed) {
     const float s = 1.f - 0.08f * pressed;
     d *= s;
+    if (crimson() && !m_keepGlass) {
+        const nxui::Rect box{cx - 0.36f * d, cy - 0.30f * d, 0.72f * d, 0.60f * d};
+        const float motion = focused && m_settings.motion ? std::sin(m_decoTime * 4.f) : 0.f;
+        drawCrimsonButtonPlate(r, box, box.expanded(2.f), -7.f,
+                               (focused ? kCrimsonPaper : kCrimsonInk).withAlpha(a),
+                               (focused ? kCrimsonRed : kCrimsonPaper).withAlpha(a), motion);
+        if (*name) icon(r, name, cx, cy - 3.f, iconSize * 0.76f, (focused ? kCrimsonInk : kCrimsonPaper).withAlpha(a));
+        return;
+    }
     const nxui::Rect box{cx - d * 0.5f, cy - d * 0.5f, d, d};
     frost(r, box, d * 0.5f, focused ? nxui::Color(1.f, 1.f, 1.f, 0.22f * a) : glassTint(a));
     const float pulse = 0.8f + 0.2f * std::sin(m_decoTime * 5.f);
@@ -11545,13 +11764,14 @@ void CardsActivity::glassCircle(nxui::Renderer& r, float cx, float cy, float d, 
 }
 
 void CardsActivity::drawBackground(nxui::Renderer& r) {
-    r.drawGradientRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.36f, 0.41f, 0.55f, 1.f),
-                       nxui::Color(0.22f, 0.25f, 0.34f, 1.f));
+    const nxui::Rect screen{0.f, 0.f, 1280.f, 720.f};
+    if (crimson()) r.drawRect(screen, kCrimsonRed);
+    else r.drawGradientRect(screen, nxui::Color(0.36f, 0.41f, 0.55f, 1.f),
+                           nxui::Color(0.22f, 0.25f, 0.34f, 1.f));
     auto bgOf = [this](std::uint64_t id) -> const nxui::Texture* {
         auto it = m_art.find(id);
         return it != m_art.end() && it->second.bg && it->second.bg->valid() ? it->second.bg.get() : nullptr;
     };
-    const nxui::Rect screen{0.f, 0.f, 1280.f, 720.f};
     // A slow drift (zoom and pan), so the art feels alive; launching, it leans in.
     const bool motion = m_settings.motion && m_settings.bgMotion && !m_gpuSlow; // (a slow GPU: it stays still)
     const int style = launchStyle();
@@ -11568,6 +11788,13 @@ void CardsActivity::drawBackground(nxui::Renderer& r) {
             if (const nxui::Texture* prev = bgOf(m_bgPrevId)) drawCover(r, prev, screen, 0.f, kWhite, 0.f, 0.f, zoom, panX, panY);
         if (const nxui::Texture* cur = bgOf(m_bgId))
             drawCover(r, cur, screen, 0.f, kWhite.withAlpha(easeOut(m_bgFade)), 0.f, 0.f, zoom, panX, panY);
+    }
+    if (crimson()) {
+        const float haze = 0.68f + 0.29f * static_cast<float>(m_settings.haze) / 80.f;
+        const float direction = m_scroll < static_cast<float>(sel()) ? 1.f : -1.f;
+        const float offset = motion ? direction * 0.07f * (1.f - easeOut(m_detailIn)) : 0.f;
+        drawCrimsonBackdrop(r, screen, haze, offset, 1.f);
+        return;
     }
     if (m3()) { // the art far back, under the scheme's dark surface (Background softness: how far)
         const float fade = 1.f - (m_leaving && (style == kZoom || style == kFlip) ? easeOut(m_leaveT * 2.f) : 0.f);
@@ -11588,6 +11815,8 @@ void CardsActivity::drawTopBar(nxui::Renderer& r, float a) {
     if (a <= 0.001f) return;
     const bool top = m_zone == Zone::Top && !m_moving;
     const float y = kTopY - 18.f * (1.f - a);
+    if (crimson())
+        drawCrimsonCut(r, {75.f, y - 30.f, 1140.f, 67.f}, -8.f, kCrimsonInk.withAlpha(a));
     const float ring = 0.8f + 0.2f * std::sin(m_decoTime * 5.f);
     auto pressedOf = [this](int index) {
         return m_pressZone == 0 && m_pressIndex == index ? std::sin(clamp01(m_pressT) * 3.14159f) : 0.f;
@@ -11624,8 +11853,13 @@ void CardsActivity::drawTopBar(nxui::Renderer& r, float a) {
                       + (showFree ? gap + 26.f + wFree : 0.f) + (m_settings.players ? gap + wPlayers : 0.f) + 18.f;
     // Keep the center fixed as optional items and measured text widths change.
     const nxui::Rect pill{kPillCenterX - width * 0.5f, y - 26.f, width, 52.f};
-    frost(r, pill, 26.f, glassTint(a));
-    r.drawRoundedRectOutline(pill, kGlassEdge.withAlpha(kGlassEdge.a * a), 26.f, 1.5f);
+    if (crimson()) {
+        drawSlantedPanel(r, pill.expanded(1.f), 13.f, kCrimsonGray.withAlpha(a));
+        drawSlantedPanel(r, pill, 13.f, kCrimsonInk.withAlpha(a));
+    } else {
+        frost(r, pill, 26.f, glassTint(a));
+        r.drawRoundedRectOutline(pill, kGlassEdge.withAlpha(kGlassEdge.a * a), 26.f, 1.5f);
+    }
     float x = pill.x + 9.f;
     const nxui::Rect faceRect{x, y - face * 0.5f, face, face};
     if (m_avatar && m_avatar->valid()) r.drawTextureRounded(m_avatar.get(), faceRect, face * 0.5f, kWhite.withAlpha(a));
@@ -11682,8 +11916,9 @@ void CardsActivity::drawTopBar(nxui::Renderer& r, float a) {
     }
 
     // The bell, music, power, settings.
-    icon(r, "bell", kBellX, y, 36.f, kWhite.withAlpha(a));
-    if (top && m_topSel == kTopBell)
+    if (crimson()) glassCircle(r, kBellX, y, 70.f, top && m_topSel == kTopBell, "bell", 36.f, a, pressedOf(kTopBell));
+    else icon(r, "bell", kBellX, y, 36.f, kWhite.withAlpha(a));
+    if (!crimson() && top && m_topSel == kTopBell)
         r.drawRoundedRectOutline({kBellX - 26.f, y - 26.f, 52.f, 52.f}, accent(ring * a), 26.f, 3.f);
     if (m_unread > 0) badge(kBellX + 6.f, y - 37.f, m_unread);
     glassCircle(r, kMusicX, y, kCircle, top && m_topSel == kTopMusic, "music", 34.f, a, pressedOf(kTopMusic));
@@ -11710,6 +11945,18 @@ bool CardsActivity::cardRect(int index, nxui::Rect& card, float& chosen) {
     // Launching: the others make way.
     if (m_leaving && m_leaveIndex >= 0 && index != m_leaveIndex && launchStyle() == kZoom)
         slide += (index < m_leaveIndex ? -1.f : 1.f) * 420.f * easeIn(m_leaveT / 0.5f);
+    if (crimson()) {
+        chosen = clamp01(1.f - std::abs(rel));
+        const float lift = easeOut(chosen);
+        const float taper = halo() ? 1.f - 0.045f * std::min(5.f, std::abs(rel)) : 1.f;
+        const float w = (86.f + 19.f * lift) * taper;
+        const float h = w * kCardH / kCardW;
+        const float cx = (halo() ? 640.f : 143.f) + rel * kCardPitch + slide;
+        const float rise = 24.f * (1.f - easeOut(m_intro * 1.75f));
+        const float pickedUp = m_moving && index == sel() ? 6.f : 0.f;
+        card = {cx - w * 0.5f, kCardMidY - h * 0.5f - 3.f * lift + rise - pickedUp, w, h};
+        return card.intersects(kCrimsonRail);
+    }
     const float x0 = kCardFirstX + rel * kCardPitch + slide;
     float cx = x0 + kCardW * 0.5f; // the card's middle
     if (halo()) {
@@ -11769,6 +12016,10 @@ bool CardsActivity::cardRect(int index, nxui::Rect& card, float& chosen) {
 }
 
 void CardsActivity::drawCards(nxui::Renderer& r) {
+    if (crimson()) {
+        drawCrimsonCards(r);
+        return;
+    }
     auto& page = games();
     if (page.empty()) {
         textMid(r, m_fLabel, m_page == kHomebrew ? "No homebrew in sdmc:/switch"
@@ -12065,6 +12316,12 @@ void CardsActivity::drawLaunch(nxui::Renderer& r) {
         black = smoothstep(0.1f, 1.f, t); // nothing to show (power, a system applet): a fade
     } else if (style == kFade) {
         // Card jump: the card hops (cardRect), then everything fades into the game.
+        if (crimson() && t > 0.21f) {
+            const float x = 1810.f * easeInOut((t - 0.21f) / 0.58f) - 90.f;
+            r.drawConvexPolygon({{x - 310.f, 720.f}, {x + 80.f, 0.f}, {x - 50.f, 346.f}}, kCrimsonPaper);
+            drawSlantedPanel(r, {x - 1840.f, 0.f, 1840.f, 720.f}, 320.f, kCrimsonRed);
+            drawSlantedPanel(r, {x - 1938.f, 0.f, 1840.f, 720.f}, 388.f, kCrimsonInk);
+        }
         black = smoothstep(0.5f, 1.f, t);
     } else if (style == kSplash) {
         // The screen goes soft and dark; the game's art comes up through it.
@@ -12148,8 +12405,247 @@ const nxui::Texture* CardsActivity::gameIconTexture() {
     return it != m_art.end() && it->second.icon && it->second.icon->valid() ? it->second.icon.get() : nullptr;
 }
 
+void CardsActivity::drawCrimsonCover(nxui::Renderer& r, const Game& g, const nxui::Rect& box, float a) {
+    const auto art = m_art.find(g.id);
+    if (!glassCard(g)) {
+        if (art != m_art.end() && art->second.card && art->second.card->valid()) {
+            drawCover(r, art->second.card.get(), box, 0.f, kWhite.withAlpha(a),
+                      art->second.kind == ArtKind::Box ? 0.125f : 0.f);
+            return;
+        }
+        const auto thumb = m_thumbs.find(g.id);
+        if (thumb != m_thumbs.end() && thumb->second.tex && thumb->second.tex->valid()) {
+            drawCover(r, thumb->second.tex.get(), box, 0.f, kWhite.withAlpha(a),
+                      thumb->second.kind == ArtKind::Box ? 0.125f : 0.f);
+            return;
+        }
+    }
+
+    r.drawRect(box, kCrimsonInk.withAlpha(a));
+    r.drawConvexPolygon({{box.x, box.y + 0.38f * box.height}, {box.right(), box.y},
+                         {box.right(), box.bottom()}, {box.x, box.bottom()}}, kCrimsonRed.withAlpha(a));
+    r.drawConvexPolygon({{box.x, box.y + 0.77f * box.height}, {box.right(), box.y + 0.54f * box.height},
+                         {box.x, box.y + 0.89f * box.height}}, kCrimsonPaper.withAlpha(a));
+    const nxui::Texture* tex = nullptr;
+    if (art != m_art.end()) {
+        if (art->second.card && art->second.card->valid()) tex = art->second.card.get();
+        else if (art->second.icon && art->second.icon->valid()) tex = art->second.icon.get();
+    }
+    const float side = box.width * 0.61f;
+    const nxui::Vec2 center = box.center();
+    const nxui::Rect face{center.x - side * 0.5f, center.y - side * 0.56f, side, side};
+    if (tex) r.drawTexture(tex, faceRect(tex, face, box.width * 0.84f), kWhite.withAlpha(a));
+    else icon(r, "gamecard", center.x, center.y, side * 0.72f, kCrimsonPaper.withAlpha(a));
+}
+
+void CardsActivity::drawCrimsonCards(nxui::Renderer& r) {
+    const auto& page = games();
+    const float alpha = easeOut(m_intro * 1.8f) * easeOut(m_pageIn) * othersAlpha();
+    if (alpha <= 0.001f) return;
+
+    const float left = kCrimsonRail.x + 8.f;
+    r.drawConvexPolygon({{left, 521.f}, {1224.f, 509.f}, {1212.f, 519.f}, {left, 525.f}}, kCrimsonPaper.withAlpha(alpha));
+    r.pushClipRect(kCrimsonRail);
+    for (int i = 0; i < static_cast<int>(page.size()); ++i) {
+        if (launchDrawsCard() && i == m_leaveIndex) continue;
+        nxui::Rect box;
+        float selected = 0.f;
+        if (!cardRect(i, box, selected)) continue;
+        const Game& game = page[static_cast<std::size_t>(i)];
+        const bool currentCard = i == sel();
+        const bool focused = currentCard && m_zone == Zone::Cards;
+        const float pressAmount = m_pressZone == 1 && m_pressIndex == i ? std::sin(clamp01(m_pressT) * 3.14159f) : 0.f;
+        box = scaled(box, 1.f - 0.065f * pressAmount);
+        if (selected > 0.01f) {
+            const auto paper = kCrimsonPaper.withAlpha((focused ? 1.f : 0.72f) * selected * alpha);
+            drawCrimsonCut(r, box.expanded(6.f), -7.f, kCrimsonRed.withAlpha(selected * alpha));
+            r.drawRect(box.expanded(3.f), paper);
+        }
+        drawCrimsonCover(r, game, box, alpha);
+        if (!currentCard)
+            r.drawRect(box, kCrimsonInk.withAlpha(0.27f * (1.f - selected) * alpha));
+        if (isRunning(game.id)) {
+            drawSlantedPanel(r, {box.x + 4.f, box.bottom() - 13.f, 25.f, 11.f}, 4.f, kCrimsonInk.withAlpha(alpha));
+            r.drawCircle({box.x + 16.f, box.bottom() - 7.f}, 3.5f, kGreen.withAlpha(alpha), 12);
+        }
+        const auto cartridge = gameCardMarker(game, m_gameCard);
+        if ((cartridge == GameCardMarker::Inserted && m_settings.showInsertedGameCardIcon()) ||
+            (cartridge == GameCardMarker::Required && m_settings.showRequiredGameCardIcon())) {
+            const float cx = box.right() - 13.f, cy = box.y + 13.f;
+            r.drawRect({cx - 11.f, cy - 11.f, 22.f, 22.f}, kCrimsonInk.withAlpha(alpha));
+            icon(r, cartridge == GameCardMarker::Inserted ? "gamecard" : "gamecard-required", cx, cy, 17.f, kWhite.withAlpha(alpha));
+        }
+        if (m_settings.players) {
+            const auto players = m_players.find(game.id);
+            if (players != m_players.end() && players->second > 0) {
+                const auto count = std::to_string(players->second);
+                const float w = measured(m_fBadge, count).x + 19.f;
+                drawSlantedPanel(r, {box.x + 2.f, box.y + 5.f, w, 20.f}, 4.f, kCrimsonInk.withAlpha(alpha));
+                textMid(r, m_fBadge, count, box.x + 12.f, box.y + 15.f, kCrimsonPaper.withAlpha(alpha));
+            }
+        }
+    }
+    r.popClipRect();
+
+    if (!page.empty()) {
+        const std::string position = std::to_string(sel() + 1) + " / " + std::to_string(page.size());
+        const float x = 640.f - measured(m_fPill, position).x * 0.5f;
+        textMid(r, m_fPill, position, x, 690.f, kCrimsonPaper.withAlpha(alpha));
+    }
+    drawHints(r, 1214.f, 690.f, {{"ZL / ZR", "Pages"}}, alpha);
+}
+
+nxui::Font& CardsActivity::crimsonHeadline() {
+    if (!m_crimsonHeadlineTried) {
+        m_crimsonHeadlineTried = true;
+        m_crimsonHeadline.load(app().gpu(), app().renderer(), std::string(kAssets) + "fonts/Rubik-BlackItalic.ttf", 62);
+    }
+    return m_crimsonHeadline.ptSize() > 0 ? m_crimsonHeadline : m_fTitle;
+}
+
+void CardsActivity::drawCrimsonHeading(nxui::Renderer& r, const std::string& title, const char* glyph,
+                                      float x, float cy, float width, float alpha) {
+    nxui::Font& font = crimsonHeadline();
+    const float pad = glyph ? 53.f : 20.f;
+    const float room = textRoom(width - pad - 22.f);
+    const float preferredScale = 30.f / static_cast<float>(font.ptSize());
+    const float scale = std::clamp((room - 1.f) / std::max(1.f, measured(font, title).x),
+                                   preferredScale * 0.75f, preferredScale);
+    const auto label = fit(font, title, room, scale);
+    const nxui::Rect plate{x, cy - 22.f, pad + measured(font, label).x * scale + 23.f, 44.f};
+    drawCrimsonCut(r, {plate.x - 6.f, plate.y + 5.f, plate.width + 12.f, plate.height}, -6.f, kCrimsonRed.withAlpha(alpha));
+    drawCrimsonCut(r, plate, -6.f, kCrimsonPaper.withAlpha(alpha));
+    if (glyph) icon(r, glyph, x + 27.f, cy - 2.f, 22.f, kCrimsonInk.withAlpha(alpha));
+    textMid(r, font, label, x + pad, cy - 2.f, kCrimsonInk.withAlpha(alpha), scale);
+}
+
+void CardsActivity::drawCrimsonPanel(nxui::Renderer& r, float a) {
+    if (a <= 0.001f) return;
+    const Game* game = current();
+    const bool running = game && isRunning(game->id);
+    const float detail = easeOut(m_detailIn);
+    const float direction = m_scroll < static_cast<float>(sel()) ? 1.f : -1.f;
+    const float y = 24.f * (1.f - a);
+    const float lead = 28.f * direction * (1.f - detail);
+    const float pageAlpha = a * easeOut(m_pageIn);
+    const std::string section = fit(m_fLabel, pageName(m_page), 280.f);
+    const float badgeWidth = measured(m_fLabel, section).x + 56.f;
+    drawCrimsonCut(r, {83.f, 113.f + y, badgeWidth, 45.f}, -8.f, kCrimsonPaper.withAlpha(pageAlpha));
+    textMid(r, m_fLabel, section, 105.f, 132.f + y, kCrimsonInk.withAlpha(pageAlpha));
+
+    if (game) {
+        auto poster = kCrimsonPoster;
+        poster.x += lead * 1.15f;
+        poster.y += y + 12.f * (1.f - detail);
+        drawCrimsonPosterFrame(r, poster, pageAlpha);
+        drawCrimsonCover(r, *game, poster, pageAlpha);
+        if (detail < 1.f && m_detailIn > 0.f) {
+            const float sweep = easeOut(m_detailIn) * (poster.width + 138.f);
+            const float x = direction > 0.f ? poster.x - 100.f + sweep : poster.right() + 35.f - sweep;
+            r.pushClipRect(poster);
+            drawSlantedPanel(r, {x, poster.y, 74.f, poster.height}, 54.f, kCrimsonRed.withAlpha(pageAlpha));
+            drawSlantedPanel(r, {x + 6.f, poster.y, 40.f, poster.height}, 30.f, kCrimsonPaper.withAlpha(pageAlpha));
+            r.popClipRect();
+        }
+
+        nxui::Font& headline = crimsonHeadline();
+        const float baseScale = 62.f / static_cast<float>(headline.ptSize());
+        constexpr float titleRoom = 610.f;
+        const auto& name = game->name;
+        std::string first = name, second;
+        if (measured(headline, name).x * baseScale > titleRoom) {
+            float best = measured(headline, name).x;
+            for (std::size_t at = name.find(' '); at != std::string::npos; at = name.find(' ', at + 1)) {
+                if (at == 0 || at + 1 >= name.size() || name[at + 1] == ' ') continue;
+                const std::string left = name.substr(0, at), right = name.substr(at + 1);
+                const float width = std::max(measured(headline, left).x, measured(headline, right).x);
+                if (width >= best) continue;
+                best = width;
+                first = left;
+                second = right;
+            }
+        }
+        const float width = std::max(measured(headline, first).x, measured(headline, second).x);
+        const float scale = std::clamp((titleRoom - 16.f) / std::max(1.f, width), 0.58f * baseScale, baseScale);
+        auto titleLine = [&](const std::string& line, float x, float cy, float tilt) {
+            const std::string fitted = fit(headline, line, titleRoom - 36.f, scale);
+            const float panelWidth = std::min(titleRoom, measured(headline, fitted).x * scale + 59.f);
+            const nxui::Rect strip{x + lead, cy + y - 40.f, panelWidth, 80.f};
+            const nxui::Rect under{strip.x - 13.f, strip.y + 10.f, strip.width + 28.f, strip.height};
+            const float opacity = pageAlpha * (0.72f + 0.28f * detail);
+            drawCrimsonCut(r, under, tilt * 0.70f, kCrimsonRed.withAlpha(opacity));
+            drawCrimsonCut(r, strip, tilt, kCrimsonPaper.withAlpha(opacity));
+            textMid(r, headline, fitted, strip.x + 29.f, cy + y + tilt * 0.42f, kCrimsonInk.withAlpha(opacity), scale);
+        };
+        if (second.empty()) {
+            titleLine(first, 90.f, 239.f, -13.f);
+        } else {
+            titleLine(first, 90.f, 205.f, -11.f);
+            titleLine(second, 129.f, 278.f, 13.f);
+        }
+
+        const std::string about = !game->action.empty() ? game->author
+            : game->homebrew ? (game->author.empty() ? tr("Homebrew") : game->author)
+            : playTime(game->playSeconds) + "    " + lastPlayed(game->lastPlayed);
+        const auto label = fit(m_fBody, about, 616.f, 1.05f);
+        if (!label.empty())
+            textMid(r, m_fBody, label, 115.f, 345.f + y, kCrimsonGray.withAlpha(pageAlpha * detail), 1.05f);
+    } else {
+        const std::string empty = m_page == kGames ? "No games installed" : m_page == kHomebrew ? "No homebrew in sdmc:/switch"
+                                : m_page == kMedia ? "No media apps yet" : "This page is empty. Use + on a game or app to add it.";
+        textMid(r, m_fTitle, fit(m_fTitle, empty, 680.f), 103.f, 247.f + y, kCrimsonPaper.withAlpha(a));
+    }
+
+    const char* playLabel = running ? "Resume" : game && game->action == "get" ? "Get"
+                          : game && game->path.empty() && game->action.empty() && !game->homebrew ? "Play" : "Open";
+    const char* labels[]{playLabel, "Options", "Grid", ""};
+    const char* glyphs[]{"play", "dots", "grid", "home"};
+    for (int slot : bottomSlots()) {
+        nxui::Rect box = kCrimsonActions[slot];
+        box.y += y;
+        const bool focused = m_zone == Zone::Bottom && m_bottomSel == slot;
+        const float pressAmount = m_pressZone == 2 && m_pressIndex == slot ? std::sin(clamp01(m_pressT) * 3.14159f) : 0.f;
+        const nxui::Rect plate = scaled(box, 1.f - 0.065f * pressAmount);
+        const float tilt = slot % 2 ? 8.f : -11.f;
+        const bool activePlay = focused && slot == 0;
+        const auto face = activePlay ? kCrimsonRed : focused || slot == 0 ? kCrimsonPaper : kCrimsonInk;
+        const auto ink = !activePlay && (focused || slot == 0) ? kCrimsonInk : kCrimsonPaper;
+        const nxui::Rect shadow{plate.x - 6.f, plate.y + 5.f, plate.width + 15.f, plate.height + 3.f};
+        const float motion = focused && m_settings.motion ? std::sin(m_decoTime * 4.f) : 0.f;
+        drawCrimsonButtonPlate(r, plate, shadow, tilt, face.withAlpha(a),
+                               (!activePlay && (slot == 0 || focused) ? kCrimsonRed : kCrimsonPaper).withAlpha(a),
+                               motion);
+        const auto center = box.center();
+        if (slot < 3) {
+            nxui::Font& font = slot == 0 && m_crimsonHeadline.ptSize() > 0 ? m_crimsonHeadline
+                               : slot == 0 ? m_fTitle : m_fPlay;
+            const float titleScale = slot == 0 ? 33.f / static_cast<float>(font.ptSize())
+                                     : fitScale(font, labels[slot], box.width - 58.f, 0.65f);
+            const auto label = fit(font, labels[slot], box.width - 53.f, titleScale);
+            const float textWidth = measured(font, label).x * titleScale;
+            const float gx = center.x - textWidth * 0.5f - 12.f;
+            icon(r, glyphs[slot], gx, center.y + tilt * 0.45f, slot == 0 ? 25.f : 19.f, ink.withAlpha(a));
+            textMid(r, font, label, gx + 18.f, center.y + tilt * 0.45f, ink.withAlpha(a), titleScale);
+        } else {
+#ifdef SWITCHU_MENU
+            const Game* pinned = m_settings.panelApp == "news" ? nullptr : panelCard();
+            const auto image = pinned ? m_art.find(pinned->id) : m_art.end();
+            if (image != m_art.end() && image->second.icon && image->second.icon->valid()) {
+                r.drawTexture(image->second.icon.get(), {center.x - 13.f, center.y - 9.f, 26.f, 26.f}, kWhite.withAlpha(a));
+            } else {
+                icon(r, m_settings.panelApp == "news" ? "news" : "play", center.x, center.y + 4.f, 24.f, ink.withAlpha(a));
+                if (pinned) wantPanelIcon(*pinned);
+            }
+#else
+            icon(r, glyphs[slot], center.x, center.y + 4.f, 24.f, ink.withAlpha(a));
+#endif
+        }
+    }
+}
+
 void CardsActivity::drawPanel(nxui::Renderer& r, float a) {
     if (m3()) return drawPanelM3(r, a);
+    if (crimson()) return drawCrimsonPanel(r, a);
     if (a <= 0.001f) return;
     const nxui::Rect panel{kPanel.x, kPanel.y + 40.f * (1.f - a), kPanel.width, kPanel.height};
     frost(r, panel, kPanelRadius, glassTint(1.12f * a));
@@ -12410,9 +12906,11 @@ void CardsActivity::softSurface(nxui::Renderer& r, const nxui::Rect& b, float ra
 // The panel's buttons, left to right, as activateBottom numbers them: Play, (Material 3: the
 // Album), +, the page button, and the panel button (Settings > Home > Panel button).
 std::vector<int> CardsActivity::bottomSlots() const {
-    std::vector<int> slots{0};
+    std::vector<int> slots;
+    const auto& page = m_gameCardPinned ? m_gameCardPages[m_page] : m_pages[m_page];
+    if (!crimson() || !page.empty()) slots.push_back(0);
     if (m3()) slots.push_back(4);
-    slots.push_back(1);
+    if (!crimson() || !page.empty()) slots.push_back(1);
     slots.push_back(2);
 #ifdef SWITCHU_MENU
     if (!m_settings.panelApp.empty()) slots.push_back(3); // (Nothing: no button)
@@ -13097,8 +13595,11 @@ void CardsActivity::drawPowerM3(nxui::Renderer& r) {
 
 // One row: a toggle switch, a slider, a choice (< value >), a value, or an action.
 void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect& row, bool chosen, float a, bool wide) {
+    const bool cr = crimson();
     const float ring = 0.8f + 0.2f * std::sin(m_decoTime * 5.f);
-    if (chosen) {
+    if (chosen && cr) {
+        drawCrimsonTile(r, row, a, true);
+    } else if (chosen) {
         r.drawRoundedRect(row, nxui::Color(1.f, 1.f, 1.f, 0.12f * a), 16.f);
         r.drawRoundedRectOutline(row, accent(ring * a), 16.f, 2.f);
     }
@@ -13115,7 +13616,8 @@ void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect&
         if (cover) {
             drawCover(r, cover, tile, 8.f, kWhite.withAlpha(a));
         } else {
-            r.drawRoundedRect(tile, nxui::Color(1.f, 1.f, 1.f, 0.10f * a), 8.f);
+            if (cr) drawCrimsonTile(r, tile, a, false, true);
+            else r.drawRoundedRect(tile, nxui::Color(1.f, 1.f, 1.f, 0.10f * a), 8.f);
             icon(r, "music", tile.x + Size * 0.5f, cy, 22.f, kMuted.withAlpha(a));
         }
         x += Size + 16.f;
@@ -13126,7 +13628,10 @@ void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect&
     } else if (item.glyph) { // its icon on a little glass tile
         const float s = std::min(34.f, row.height - 12.f);
         const nxui::Rect tile{x, cy - s * 0.5f, s, s};
-        if (m3()) {
+        if (cr) {
+            drawSlantedPanel(r, tile, 7.f, (chosen || item.danger ? kCrimsonRed : kCrimsonBurgundy).withAlpha(a));
+            icon(r, item.glyph, tile.center().x, cy, s * 0.58f, kCrimsonPaper.withAlpha(a));
+        } else if (m3()) {
             r.drawRoundedRect(tile, (item.danger ? kM3Error : m_m3.secondaryC).withAlpha(a), s * 0.5f);
             icon(r, item.glyph, tile.x + s * 0.5f, cy, s * 0.58f, (item.danger ? kM3OnError : m_m3.onSecondaryC).withAlpha(a));
         } else {
@@ -13139,13 +13644,20 @@ void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect&
     // The control on the right, and the room it leaves for the label.
     const float right = row.x + row.width - 18.f;
     float control = 0.f;
-    const nxui::Color blue = m3() ? m_m3.primary.withAlpha(a) : nxui::Color(0.55f, 0.75f, 1.f, a);
+    const nxui::Color valueInk = m3() ? m_m3.primary.withAlpha(a)
+                               : cr ? kCrimsonPaper.withAlpha(a) : nxui::Color(0.55f, 0.75f, 1.f, a);
     switch (item.kind) {
         case MenuItem::Toggle: {
             const float on = item.level ? item.level() : 0.f;
             if (item.anim < 0.f) item.anim = on;
             item.anim += (on - item.anim) * (m_settings.motion ? 0.3f : 1.f);
             const nxui::Rect track{right - 56.f, cy - 16.f, 56.f, 32.f};
+            if (cr) {
+                drawSlantedPanel(r, track, 8.f, mixed(kCrimsonGray, kCrimsonRed, item.anim).withAlpha(a));
+                drawSlantedPanel(r, {track.x + 8.f + 23.f * item.anim, cy - 10.f, 18.f, 20.f}, 5.f, kCrimsonPaper.withAlpha(a));
+                control = 70.f;
+                break;
+            }
             if (m3()) { // Material 3's switch: off, an outlined track and a small handle; on, filled and a bigger one
                 const float t = item.anim;
                 r.drawRoundedRect(track, mixed(m_m3.surfaceHigh, m_m3.primary, t).withAlpha(a), 16.f);
@@ -13166,6 +13678,15 @@ void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect&
             const float v = item.level ? clamp01(item.level()) : 0.f;
             const float bw = wide ? 220.f : 150.f;
             const nxui::Rect bar{right - bw, cy - 4.f, bw, 8.f};
+            if (cr) {
+                r.drawRect(bar, kCrimsonGray.withAlpha(0.60f * a));
+                r.drawRect({bar.x, bar.y, bar.width * v, bar.height}, kCrimsonRed.withAlpha(a));
+                drawSlantedPanel(r, {bar.x + bar.width * v - 7.f, cy - 11.f, 14.f, 22.f}, 4.f, kCrimsonPaper.withAlpha(a));
+                const std::string pct = item.value ? item.value() : std::string();
+                textMid(r, m_fBody, pct, bar.x - 16.f - measured(m_fBody, pct).x, cy, kCrimsonPaper.withAlpha(a));
+                control = bw + 70.f;
+                break;
+            }
             if (m3()) { // Material 3's slider: a thick track, filled in the game's colour, a bar for a handle
                 const float hx = bar.x + bar.width * v;
                 const nxui::Rect filled{bar.x, cy - 8.f, hx - 6.f - bar.x, 16.f};
@@ -13188,12 +13709,14 @@ void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect&
         }
         case MenuItem::Choice: {
             // The value in a glass pill, < and > either side of it.
-            const std::string v = item.value ? item.value() : std::string();
+            std::string v = item.value ? item.value() : std::string();
+            if (cr) v = fit(m_fPill, v, row.width * 0.44f);
             const float vw = measured(m_fPill, v).x;
             const nxui::Rect pill{right - vw - 60.f, cy - 18.f, vw + 60.f, 36.f};
-            r.drawRoundedRect(pill, m3() ? m_m3.secondaryC.withAlpha(a) : nxui::Color(1.f, 1.f, 1.f, (chosen ? 0.14f : 0.08f) * a), 18.f);
+            if (cr) drawSlantedPanel(r, pill, 10.f, (chosen ? kCrimsonInk : kCrimsonBurgundy).withAlpha(a));
+            else r.drawRoundedRect(pill, m3() ? m_m3.secondaryC.withAlpha(a) : nxui::Color(1.f, 1.f, 1.f, (chosen ? 0.14f : 0.08f) * a), 18.f);
             chevron(r, pill.x + 16.f, cy, 13.f, kMuted.withAlpha(0.75f * a), -1.f);
-            textMid(r, m_fPill, v, pill.x + 30.f, cy, blue);
+            textMid(r, m_fPill, v, pill.x + 30.f, cy, valueInk);
             chevron(r, pill.x + pill.width - 16.f, cy, 13.f, kMuted.withAlpha(0.75f * a));
             control = pill.width + 14.f;
             break;
@@ -13207,7 +13730,7 @@ void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect&
                 const float maxV = std::max(120.f, right - arrow - x - measured(m_fPill, item.label).x - 30.f);
                 const std::string shown = fit(m_fPill, v, maxV);
                 textMid(r, m_fPill, shown, right - arrow - measured(m_fPill, shown).x, cy,
-                        item.kind == MenuItem::Info ? kMuted.withAlpha(a) : blue);
+                        item.kind == MenuItem::Info && !cr ? kMuted.withAlpha(a) : valueInk);
                 control = measured(m_fPill, shown).x + 16.f + arrow;
             } else {
                 control = arrow;
@@ -13216,13 +13739,13 @@ void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect&
         }
     }
     const float room = right - control - x;
-    const nxui::Color soft = m3() ? m_m3.onSurfaceVar : kMuted;
+    const nxui::Color soft = m3() ? m_m3.onSurfaceVar : cr && !chosen ? kCrimsonGray : kMuted;
     const nxui::Color labelColour = item.danger ? (m3() ? kM3Error.withAlpha(a) : nxui::Color(1.f, 0.45f, 0.42f, a))
                                   : item.kind == MenuItem::Info && !item.value ? soft.withAlpha(a)
                                                                                : (m3() ? m_m3.onSurface : kWhite).withAlpha(a);
     if (!item.detail.empty() && (wide || item.mediaTrack || item.kind == MenuItem::Info)) {
         textMid(r, m_fPill, fit(m_fPill, item.label, room), x, cy - 11.f, labelColour);
-        textMid(r, m_fBody, fit(m_fBody, item.detail, room, 0.88f), x, cy + 13.f, soft.withAlpha(0.8f * a), 0.88f);
+        textMid(r, m_fBody, fit(m_fBody, item.detail, room, 0.88f), x, cy + 13.f, soft.withAlpha((cr ? 1.f : 0.8f) * a), 0.88f);
     } else {
         textMid(r, m_fPill, fit(m_fPill, item.label, room), x, cy, labelColour);
     }
@@ -13230,13 +13753,17 @@ void CardsActivity::drawRow(nxui::Renderer& r, MenuItem& item, const nxui::Rect&
 
 void CardsActivity::drawPopup(nxui::Renderer& r) {
     const float a = easeOut(m_menuIn);
+    const bool cr = crimson();
     if (m_notifOpen) {
         // A card for each: a bell on an accent tile, who or what, then the words.
         const float rows = static_cast<float>(std::max<size_t>(1, m_notifRows.size()));
         nxui::Rect box{kGearX + 38.f - 460.f, 84.f - 12.f * (1.f - a), 460.f, 60.f + rows * 74.f + 40.f};
         r.drawRoundedRect({box.x - 4.f, box.y + 10.f, box.width + 8.f, box.height + 4.f}, nxui::Color(0.f, 0.f, 0.f, 0.28f * a),
                           28.f); // its shadow
-        if (m3()) {
+        if (cr) {
+            drawCrimsonFrame(r, box, a);
+            drawCrimsonHeading(r, "Notifications", "bell", box.x + 10.f, box.y + 29.f, box.width - 22.f, a);
+        } else if (m3()) {
             softSurface(r, box, 32.f, m_m3.surfaceC, 0.98f * a);
         } else {
             frost(r, box, 24.f, nxui::Color(0.10f, 0.11f, 0.15f, 0.82f * a));
@@ -13244,15 +13771,19 @@ void CardsActivity::drawPopup(nxui::Renderer& r) {
             r.drawGradientRect({box.x + 2.f, box.y + 2.f, box.width - 4.f, 56.f}, nxui::Color(1.f, 1.f, 1.f, 0.06f * a),
                                nxui::Color(1.f, 1.f, 1.f, 0.f));
         }
-        icon(r, "bell", box.x + 32.f, box.y + 30.f, 24.f, kWhite.withAlpha(a));
-        textMid(r, m_fLabel, "Notifications", box.x + 54.f, box.y + 30.f, kWhite.withAlpha(a));
+        if (!cr) {
+            icon(r, "bell", box.x + 32.f, box.y + 30.f, 24.f, kWhite.withAlpha(a));
+            textMid(r, m_fLabel, "Notifications", box.x + 54.f, box.y + 30.f, kWhite.withAlpha(a));
+        }
         if (m_notifRows.empty())
             textMid(r, m_fBody, "You're all caught up", box.x + 22.f, box.y + 82.f, kMuted.withAlpha(a));
         for (size_t i = 0; i < m_notifRows.size(); ++i) {
             const nxui::Rect card{box.x + 12.f, box.y + 58.f + static_cast<float>(i) * 74.f, box.width - 24.f, 68.f};
-            r.drawRoundedRect(card, nxui::Color(1.f, 1.f, 1.f, 0.06f * a), 16.f);
+            if (cr) drawCrimsonTile(r, card, a);
+            else r.drawRoundedRect(card, nxui::Color(1.f, 1.f, 1.f, 0.06f * a), 16.f);
             const nxui::Rect tile{card.x + 10.f, card.y + 17.f, 34.f, 34.f};
-            r.drawRoundedRect(tile, accent(0.85f * a), 10.f);
+            if (cr) drawSlantedPanel(r, tile, 6.f, kCrimsonBurgundy.withAlpha(a));
+            else r.drawRoundedRect(tile, accent(0.85f * a), 10.f);
             icon(r, "bell", tile.x + 17.f, tile.y + 17.f, 19.f, kWhite.withAlpha(a));
             const float tx = tile.x + tile.width + 12.f, room = card.x + card.width - 12.f - tx;
             textMid(r, m_fPill, fit(m_fPill, m_notifRows[i].first, room), tx, card.y + 22.f, kWhite.withAlpha(a));
@@ -13270,7 +13801,10 @@ void CardsActivity::drawPopup(nxui::Renderer& r) {
     const nxui::Rect box = scaled(base, 0.94f + 0.06f * a);
     r.drawRoundedRect({box.x - 4.f, box.y + 12.f, box.width + 8.f, box.height + 4.f}, nxui::Color(0.f, 0.f, 0.f, 0.3f * a),
                       32.f); // its shadow
-    if (m3()) {
+    if (cr) {
+        drawCrimsonFrame(r, box, a);
+        drawCrimsonHeading(r, m_menuTitle, nullptr, box.x + 12.f, box.y + 31.f, box.width - 28.f, a);
+    } else if (m3()) {
         softSurface(r, box, 36.f, m_m3.surfaceC, 0.98f * a);
     } else {
         frost(r, box, 28.f, nxui::Color(0.10f, 0.11f, 0.15f, 0.85f * a));
@@ -13278,13 +13812,15 @@ void CardsActivity::drawPopup(nxui::Renderer& r) {
         r.drawGradientRect({box.x + 2.f, box.y + 2.f, box.width - 4.f, 60.f}, nxui::Color(1.f, 1.f, 1.f, 0.06f * a),
                            nxui::Color(1.f, 1.f, 1.f, 0.f)); // a sheen
     }
-    r.drawText(fit(m_fLabel, m_menuTitle, box.width - 48.f), {box.x + 26.f, box.y + 22.f}, &m_fLabel,
-               (m3() ? m_m3.onSurface : kWhite).withAlpha(a));
+    if (!cr)
+        r.drawText(fit(m_fLabel, m_menuTitle, box.width - 48.f), {box.x + 26.f, box.y + 22.f}, &m_fLabel,
+                   (m3() ? m_m3.onSurface : kWhite).withAlpha(a));
     // The rows as one grouped list: a glass block, hairlines between them.
     const auto visibleRows = m_switubeBrowseOpen ? kMusicPopupRows : kPopupRows;
     const size_t n = m_menu.size(), shown = std::min(n, visibleRows), top = popupTop(n, m_menuSel, visibleRows);
-    r.drawRoundedRect({box.x + 14.f, box.y + 62.f, box.width - 28.f, rowH * static_cast<float>(shown) + 2.f},
-                      m3() ? m_m3.surfaceHigh.withAlpha(a) : nxui::Color(1.f, 1.f, 1.f, 0.05f * a), m3() ? 24.f : 18.f);
+    if (!cr)
+        r.drawRoundedRect({box.x + 14.f, box.y + 62.f, box.width - 28.f, rowH * static_cast<float>(shown) + 2.f},
+                          m3() ? m_m3.surfaceHigh.withAlpha(a) : nxui::Color(1.f, 1.f, 1.f, 0.05f * a), m3() ? 24.f : 18.f);
     for (size_t i = top; i < top + shown; ++i) {
         const nxui::Rect row{box.x + 14.f, box.y + 66.f + rowH * static_cast<float>(i - top), box.width - 28.f, rowH - 6.f};
         const int at = static_cast<int>(i);
@@ -13306,14 +13842,16 @@ void CardsActivity::drawHints(nxui::Renderer& r, float right, float cy,
         textMid(r, m_fBody, it->second, x, cy, (m3() ? m_m3.onSurfaceVar : kMuted).withAlpha(a), 0.9f);
         const float bw = std::max(28.f, measured(m_fBadge, it->first).x + 16.f);
         const nxui::Rect pill{x - 8.f - bw, cy - 14.f, bw, 28.f};
-        if (m3()) {
+        if (crimson()) {
+            drawSlantedPanel(r, pill, 6.f, kCrimsonPaper.withAlpha(a));
+        } else if (m3()) {
             r.drawRoundedRect(pill, m_m3.secondaryC.withAlpha(a), 14.f);
         } else {
             r.drawRoundedRect(pill, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 14.f);
             r.drawRoundedRectOutline(pill, nxui::Color(1.f, 1.f, 1.f, 0.22f * a), 14.f, 1.f);
         }
         textMid(r, m_fBadge, it->first, pill.x + (bw - measured(m_fBadge, it->first).x) * 0.5f, cy,
-                (m3() ? m_m3.onSecondaryC : kWhite).withAlpha(a));
+                (crimson() ? kCrimsonInk : m3() ? m_m3.onSecondaryC : kWhite).withAlpha(a));
         x = pill.x - 22.f;
     }
 }
@@ -13324,17 +13862,25 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
     const float ring = 0.8f + 0.2f * std::sin(m_decoTime * 5.f);
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.30f * a));
     const nxui::Rect p = quickPanel((1.f - a) * 480.f);
-    frost(r, p, 30.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
-    r.drawRoundedRectOutline(p, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 30.f, 1.5f);
-    r.drawGradientRect({p.x + 2.f, p.y + 2.f, p.width - 4.f, 70.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
-                       nxui::Color(1.f, 1.f, 1.f, 0.f));
+    const bool cr = crimson();
+    if (cr) drawCrimsonFrame(r, p, a);
+    else {
+        frost(r, p, 30.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
+        r.drawRoundedRectOutline(p, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 30.f, 1.5f);
+        r.drawGradientRect({p.x + 2.f, p.y + 2.f, p.width - 4.f, 70.f}, nxui::Color(1.f, 1.f, 1.f, 0.05f * a),
+                           nxui::Color(1.f, 1.f, 1.f, 0.f));
+    }
     const float x0 = p.x + kQuickPad, w = quickInnerW();
     const nxui::Color card(1.f, 1.f, 1.f, 0.06f * a), cardEdge(1.f, 1.f, 1.f, 0.10f * a);
     auto box = [&](const nxui::Rect& rect, bool focused) {
-        r.drawRoundedRect(rect, focused ? nxui::Color(1.f, 1.f, 1.f, 0.12f * a) : card, 18.f);
-        r.drawRoundedRectOutline(rect, focused ? accent(ring * a) : cardEdge, 18.f, focused ? 2.5f : 1.f);
+        if (cr) drawCrimsonTile(r, rect, a, focused);
+        else {
+            r.drawRoundedRect(rect, focused ? nxui::Color(1.f, 1.f, 1.f, 0.12f * a) : card, 18.f);
+            r.drawRoundedRectOutline(rect, focused ? accent(ring * a) : cardEdge, 18.f, focused ? 2.5f : 1.f);
+        }
     };
-    textMid(r, m_fLabel, "Quick Settings", x0 + 4.f, p.y + 32.f, kWhite.withAlpha(a));
+    if (cr) drawCrimsonHeading(r, "Quick Settings", "gear", x0, p.y + 32.f, w - 80.f, a);
+    else textMid(r, m_fLabel, "Quick Settings", x0 + 4.f, p.y + 32.f, kWhite.withAlpha(a));
     textMid(r, m_fPill, m_clock, p.x + p.width - kQuickPad - measured(m_fPill, m_clock).x, p.y + 32.f, kMuted.withAlpha(a));
 
     // The status: battery (a little battery, filled), how warm the console is.
@@ -13377,6 +13923,11 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
                      || (i == 4 && (spot ? m_sp.shuffle : m_settings.shuffle)) || (i == 5 && m_quickPlaylist);
         const bool focused = m_quickRow == kQPlayer && m_quickCol == i && !m_quickPlaylist;
         const float d = i == 1 ? 52.f : 44.f;
+        if (cr) {
+            drawCrimsonTile(r, {c.x - d * 0.5f, c.y - d * 0.35f, d, d * 0.70f}, a, focused, on || i == 1);
+            icon(r, buttons[i], c.x, c.y, i == 1 ? 24.f : 22.f, kCrimsonPaper.withAlpha(a));
+            continue;
+        }
         r.drawCircle(c, d * 0.5f, (i == 1 ? kWhite.withAlpha(0.92f * a) : on ? accent(0.35f * a) : nxui::Color(1.f, 1.f, 1.f, 0.08f * a)), 32);
         if (focused)
             r.drawRoundedRectOutline({c.x - d * 0.5f - 4.f, c.y - d * 0.5f - 4.f, d + 8.f, d + 8.f}, accent(ring * a), d * 0.5f + 4.f, 2.5f);
@@ -13411,9 +13962,10 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
         textMid(r, m_fBody, v, row.x + row.width - 18.f - measured(m_fBody, v).x, row.y + 18.f, kMuted.withAlpha(a));
         const nxui::Rect bar{row.x + 52.f, row.y + 36.f, row.width - 72.f, 6.f};
         const float f = sliders[i].value < 0 ? 0.f : static_cast<float>(sliders[i].value) / 100.f;
-        r.drawRoundedRect(bar, nxui::Color(1.f, 1.f, 1.f, 0.18f * a), 3.f);
-        r.drawRoundedRect({bar.x, bar.y, std::max(6.f, bar.width * f), bar.height}, accent(a), 3.f);
-        r.drawCircle({bar.x + bar.width * f, bar.y + 3.f}, 8.f, kWhite.withAlpha(a), 20);
+        r.drawRoundedRect(bar, cr ? kCrimsonGray.withAlpha(0.65f * a) : nxui::Color(1.f, 1.f, 1.f, 0.18f * a), cr ? 0.f : 3.f);
+        r.drawRoundedRect({bar.x, bar.y, std::max(6.f, bar.width * f), bar.height}, accent(a), cr ? 0.f : 3.f);
+        if (cr) drawSlantedPanel(r, {bar.x + bar.width * f - 7.f, bar.y - 5.f, 14.f, 16.f}, 4.f, kCrimsonPaper.withAlpha(a));
+        else r.drawCircle({bar.x + bar.width * f, bar.y + 3.f}, 8.f, kWhite.withAlpha(a), 20);
     }
 
     // Airplane Mode, Wi-Fi, Bluetooth: switches.
@@ -13428,8 +13980,13 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
         icon(r, switches[i].glyph, row.x + 26.f, cy, 24.f, kWhite.withAlpha(a));
         textMid(r, m_fPill, switches[i].name, row.x + 52.f, cy, kWhite.withAlpha(a), 0.92f);
         const nxui::Rect track{row.x + row.width - 18.f - 52.f, cy - 14.f, 52.f, 28.f};
-        r.drawRoundedRect(track, switches[i].on ? kGreen.withAlpha(a) : nxui::Color(1.f, 1.f, 1.f, 0.22f * a), 14.f);
-        r.drawCircle({track.x + (switches[i].on ? 38.f : 14.f), cy}, 11.f, kWhite.withAlpha(a), 24);
+        if (cr) {
+            drawSlantedPanel(r, track, 8.f, (switches[i].on ? kCrimsonRed : kCrimsonGray).withAlpha(a));
+            drawSlantedPanel(r, {track.x + (switches[i].on ? 25.f : 6.f), cy - 9.f, 18.f, 18.f}, 4.f, kCrimsonPaper.withAlpha(a));
+        } else {
+            r.drawRoundedRect(track, switches[i].on ? kGreen.withAlpha(a) : nxui::Color(1.f, 1.f, 1.f, 0.22f * a), 14.f);
+            r.drawCircle({track.x + (switches[i].on ? 38.f : 14.f), cy}, 11.f, kWhite.withAlpha(a), 24);
+        }
     }
 
     // Power: Sleep, Restart, Power Off, Hekate.
@@ -13449,9 +14006,14 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
         const auto& titles = m_audio.titles();
         const nxui::Rect list = quickPlaylist(p, titles.size());
         const nxui::Rect shown{list.x + 20.f * (1.f - la), list.y, list.width, list.height};
-        frost(r, shown, 24.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.88f * la));
-        r.drawRoundedRectOutline(shown, nxui::Color(1.f, 1.f, 1.f, 0.16f * la), 24.f, 1.5f);
-        textMid(r, m_fLabel, "Playlist", shown.x + 20.f, shown.y + 28.f, kWhite.withAlpha(la));
+        if (cr) {
+            drawCrimsonFrame(r, shown, la);
+            drawCrimsonHeading(r, "Playlist", "playlist", shown.x + 8.f, shown.y + 28.f, shown.width - 16.f, la);
+        } else {
+            frost(r, shown, 24.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.88f * la));
+            r.drawRoundedRectOutline(shown, nxui::Color(1.f, 1.f, 1.f, 0.16f * la), 24.f, 1.5f);
+            textMid(r, m_fLabel, "Playlist", shown.x + 20.f, shown.y + 28.f, kWhite.withAlpha(la));
+        }
         if (titles.empty()) textMid(r, m_fBody, "No songs", shown.x + 20.f, shown.y + 76.f, kMuted.withAlpha(la));
         r.pushClipRect({shown.x, shown.y + 52.f, shown.width, shown.height - 58.f});
         const float scroll = std::max(0.f, 46.f * static_cast<float>(m_quickListSel) - (shown.height - 120.f));
@@ -13459,12 +14021,15 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
             const nxui::Rect row{shown.x + 10.f, shown.y + 56.f + 46.f * static_cast<float>(i) - scroll, shown.width - 20.f, 40.f};
             const bool now = static_cast<long>(i) == m_audio.playing() && m_settings.music;
             if (static_cast<int>(i) == m_quickListSel) {
-                r.drawRoundedRect(row, nxui::Color(1.f, 1.f, 1.f, 0.12f * la), 14.f);
-                r.drawRoundedRectOutline(row, accent(ring * la), 14.f, 2.f);
+                if (cr) drawCrimsonTile(r, row, la, true);
+                else {
+                    r.drawRoundedRect(row, nxui::Color(1.f, 1.f, 1.f, 0.12f * la), 14.f);
+                    r.drawRoundedRectOutline(row, accent(ring * la), 14.f, 2.f);
+                }
             }
             if (now) icon(r, "music", row.x + 18.f, row.y + 20.f, 18.f, accent(la));
             textMid(r, m_fBody, fit(m_fBody, titles[i], row.width - 50.f), row.x + 36.f, row.y + 20.f,
-                    (now ? accent(1.f) : kWhite).withAlpha(la));
+                    (now && !cr ? accent(1.f) : kWhite).withAlpha(la));
         }
         r.popClipRect();
     }
@@ -13477,11 +14042,13 @@ void CardsActivity::drawSheet(nxui::Renderer& r) {
     r.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.45f * a));
     const nxui::Rect sheet = scaled(kSheet, 0.95f + 0.05f * a);
     // Material 3: solid round surfaces; what's chosen in the game's colour, a ring along its shape.
-    const bool md = m3();
+    const bool md = m3(), cr = crimson();
     const float spin = md && m_settings.motion ? m_decoTime * 0.25f : 0.f;
     const nxui::Color ink = md ? m_m3.onSurface : kWhite;
     if (md) {
         softSurface(r, sheet, 44.f, m_m3.surface, 0.98f * a);
+    } else if (cr) {
+        drawCrimsonFrame(r, sheet, a);
     } else {
         frost(r, sheet, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.86f * a));
         r.drawRoundedRectOutline(sheet, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
@@ -13489,26 +14056,35 @@ void CardsActivity::drawSheet(nxui::Renderer& r) {
                            nxui::Color(1.f, 1.f, 1.f, 0.f));
     }
     const float dy = sheet.y - kSheet.y, hy = kSheet.y + 46.f + dy;
-    if (md) {
+    if (cr) {
+        drawCrimsonHeading(r, "Settings", "gear", kSecX - 4.f, hy, kRowsX - kSecX - 2.f, a);
+    } else if (md) {
         drawBumpy(r, kSecX + 20.f, hy, 22.f, 9, 0.08f, m_m3.primaryC.withAlpha(a), spin);
         icon(r, "gear", kSecX + 20.f, hy, 24.f, m_m3.onPrimaryC.withAlpha(a));
     } else {
         icon(r, "gear", kSecX + 20.f, hy, 32.f, kWhite.withAlpha(a));
     }
-    textMid(r, m_fTitle, "Settings", kSecX + (md ? 52.f : 46.f), hy, ink.withAlpha(a));
+    if (!cr) textMid(r, m_fTitle, "Settings", kSecX + (md ? 52.f : 46.f), hy, ink.withAlpha(a));
     // Where you are: the section's tile and name over its rows.
     const Section& here = m_sheet[(size_t)m_sheetSec];
     const nxui::Rect hereTile{kRowsX, hy - 19.f, 38.f, 38.f};
-    if (md) drawBumpy(r, hereTile.x + 19.f, hy, 20.f, 8, 0.09f, m_m3.primaryC.withAlpha(a), spin);
-    else r.drawRoundedRect(hereTile, sectionTint(here.icon).withAlpha(a), 11.f);
-    icon(r, here.icon, hereTile.x + 19.f, hy, 22.f, (md ? m_m3.onPrimaryC : kWhite).withAlpha(a));
-    textMid(r, m_fLabel, here.name, hereTile.x + 52.f, hy, ink.withAlpha(a));
+    if (cr) {
+        drawSlantedPanel(r, {kRowsX, hy - 19.f, kRowsW, 38.f}, 17.f, kCrimsonBurgundy.withAlpha(a));
+        icon(r, here.icon, hereTile.x + 28.f, hy, 22.f, ink.withAlpha(a));
+        textMid(r, m_fLabel, here.name, hereTile.x + 55.f, hy, ink.withAlpha(a));
+    } else {
+        if (md) drawBumpy(r, hereTile.x + 19.f, hy, 20.f, 8, 0.09f, m_m3.primaryC.withAlpha(a), spin);
+        else r.drawRoundedRect(hereTile, sectionTint(here.icon).withAlpha(a), 11.f);
+        icon(r, here.icon, hereTile.x + 19.f, hy, 22.f, (md ? m_m3.onPrimaryC : kWhite).withAlpha(a));
+        textMid(r, m_fLabel, here.name, hereTile.x + 52.f, hy, ink.withAlpha(a));
+    }
 
     // Sections: a darker column, each one's icon on a tile of its colour.
     const float ring = 0.8f + 0.2f * std::sin(m_decoTime * 5.f);
     const float colTop = kSheetTop - 10.f + dy;
-    r.drawRoundedRect({kSecX - 10.f, colTop, kSecW + 20.f, sheet.y + sheet.height - 12.f - colTop},
-                      md ? m_m3.surfaceC.withAlpha(a) : nxui::Color(0.f, 0.f, 0.f, 0.14f * a), md ? 28.f : 22.f);
+    if (!cr)
+        r.drawRoundedRect({kSecX - 10.f, colTop, kSecW + 20.f, sheet.y + sheet.height - 12.f - colTop},
+                          md ? m_m3.surfaceC.withAlpha(a) : nxui::Color(0.f, 0.f, 0.f, 0.14f * a), md ? 28.f : 22.f);
     const float h = secH(m_sheet.size());
     for (size_t i = 0; i < m_sheet.size(); ++i) {
         const nxui::Rect row{kSecX, kSheetTop + h * static_cast<float>(i) + dy, kSecW, h - 8.f};
@@ -13524,7 +14100,14 @@ void CardsActivity::drawSheet(nxui::Renderer& r) {
             textMid(r, m_fPill, m_sheet[i].name, row.x + 50.f, cy, (on ? (soft() ? m_m3.primary : m_m3.onPrimaryC) : m_m3.onSurface).withAlpha(a));
             continue;
         }
-        if (on) {
+        if (cr) {
+            const float cy = row.center().y;
+            if (on) drawCrimsonTile(r, row, a, !m_sheetOnRows, true);
+            else r.drawRect({row.x + 16.f, row.bottom(), row.width - 30.f, 1.f}, kCrimsonGray.withAlpha(0.28f * a));
+            icon(r, m_sheet[i].icon, row.x + 28.f, cy, 21.f, kCrimsonPaper.withAlpha(a));
+            textMid(r, m_fPill, fit(m_fPill, m_sheet[i].name, row.width - 63.f), row.x + 50.f, cy, kCrimsonPaper.withAlpha(a));
+            continue;
+        } else if (on) {
             r.drawRoundedRect(row, nxui::Color(1.f, 1.f, 1.f, (m_sheetOnRows ? 0.10f : 0.16f) * a), 14.f);
             if (!m_sheetOnRows) r.drawRoundedRectOutline(row, accent(ring * a), 14.f, 2.f);
         }
@@ -13553,7 +14136,10 @@ void CardsActivity::drawSheet(nxui::Renderer& r) {
         while (end < rows.size() && rows[end].kind != MenuItem::Header) ++end;
         const float top = sheetRowY(rows, i);
         const nxui::Rect group{kRowsX + slide, kSheetTop + top - m_sheetScroll + dy, kRowsW, sheetRowY(rows, end) - top - 8.f};
-        if (md) {
+        if (cr) {
+            r.drawRect(group, kCrimsonGray.withAlpha(0.10f * ra));
+            r.drawRect({group.x, group.y, 3.f, group.height}, kCrimsonBurgundy.withAlpha(ra));
+        } else if (md) {
             softSurface(r, group, 24.f, m_m3.surfaceC, ra);
         } else {
             r.drawRoundedRect(group, nxui::Color(1.f, 1.f, 1.f, 0.05f * ra), 18.f);
@@ -13566,8 +14152,9 @@ void CardsActivity::drawSheet(nxui::Renderer& r) {
         const nxui::Rect row{kRowsX + slide, kSheetTop + sheetRowY(rows, i) - m_sheetScroll + dy, kRowsW, (isHeading ? kHeadH : kRowH) - 8.f};
         if (row.y > kRowsBottom + dy || row.y + row.height < kSheetTop + dy) continue;
         if (isHeading) {
+            if (cr) drawSlantedPanel(r, {row.x + 4.f, row.y + 13.f, 9.f, row.height - 10.f}, 3.f, kCrimsonRed.withAlpha(ra));
             textMid(r, m_fBody, rows[i].label, row.x + 18.f, row.y + row.height * 0.5f + 8.f,
-                    (md ? m_m3.primary : kMuted).withAlpha(ra), 0.9f);
+                    (md ? m_m3.primary : cr ? kCrimsonPaper : kMuted).withAlpha(ra), 0.9f);
             continue;
         }
         const int at = static_cast<int>(i);
@@ -13746,29 +14333,39 @@ void CardsActivity::updateGrid() {
 void CardsActivity::drawGrid(nxui::Renderer& r) {
     if (!m_gridOpen) return;
     const float a = easeOut(m_gridIn);
-    const bool md = m3();
-    const nxui::Color ink = md ? m_m3.onSurface : kWhite, quiet = md ? m_m3.onSurfaceVar : kMuted;
-    frost(r, {0.f, 0.f, 1280.f, 720.f}, 0.f, md ? m_m3.surface.withAlpha(0.9f * a) : nxui::Color(0.05f, 0.07f, 0.13f, 0.82f * a));
+    const bool md = m3(), cr = crimson();
+    const nxui::Color ink = md ? m_m3.onSurface : kWhite, quiet = md ? m_m3.onSurfaceVar : cr ? kCrimsonGray : kMuted;
+    if (cr) {
+        r.drawRect({0.f, 0.f, 1280.f, 720.f}, kCrimsonInk.withAlpha(a));
+        drawCrimsonCut(r, {0.f, 12.f, 1280.f, 86.f}, -20.f, kCrimsonBurgundy.withAlpha(a));
+        r.drawConvexPolygon({{0.f, 97.f}, {1280.f, 68.f}, {0.f, 107.f}}, kCrimsonRed.withAlpha(a));
+    } else frost(r, {0.f, 0.f, 1280.f, 720.f}, 0.f, md ? m_m3.surface.withAlpha(0.9f * a) : nxui::Color(0.05f, 0.07f, 0.13f, 0.82f * a));
     const float dy = 16.f * (1.f - a);
     const auto& page = games();
     const auto items = gridItems();
     // The page's (or folder's) name and how many, then the pages as tabs.
     const bool inFolder = m_gridFolder >= 0;
     const std::string title = inFolder ? m_settings.folders[(size_t)m_gridFolder].name : pageName(m_page);
-    textMid(r, m_fTitle, title, kGridX, 62.f + dy, ink.withAlpha(a));
-    textMid(r, m_fBody, std::to_string(items.size()), kGridX + measured(m_fTitle, title).x + 14.f, 66.f + dy, quiet.withAlpha(a));
+    if (cr) {
+        const auto text = title + "  /  " + std::to_string(items.size());
+        drawCrimsonHeading(r, text, "grid", kGridX - 8.f, 62.f + dy, inFolder ? 560.f : 312.f, a);
+    } else {
+        textMid(r, m_fTitle, title, kGridX, 62.f + dy, ink.withAlpha(a));
+        textMid(r, m_fBody, std::to_string(items.size()), kGridX + measured(m_fTitle, title).x + 14.f, 66.f + dy, quiet.withAlpha(a));
+    }
     if (!inFolder) {
         float tx = kGridX + kGridW;
         std::vector<int> tabs;
         for (int p : m_settings.pageOrder)
             if (!pageHidden(p)) tabs.push_back(p);
         for (auto it = tabs.rbegin(); it != tabs.rend(); ++it) {
-            const std::string name = pageName(*it);
+            const std::string name = cr ? fit(m_fPill, pageName(*it), 120.f) : pageName(*it);
             const float w = measured(m_fPill, name).x + 40.f;
             tx -= w;
             const nxui::Rect pill{tx, 40.f + dy, w, 44.f};
             const bool on = *it == m_page;
-            if (on) r.drawRoundedRect(pill, (md ? m_m3.primary : kWhite).withAlpha(a), 22.f);
+            if (cr) drawSlantedPanel(r, pill, 10.f, (on ? kCrimsonPaper : kCrimsonInk).withAlpha(a));
+            else if (on) r.drawRoundedRect(pill, (md ? m_m3.primary : kWhite).withAlpha(a), 22.f);
             else r.drawRoundedRect(pill, (md ? m_m3.surfaceHigh : nxui::Color(1.f, 1.f, 1.f, 0.08f)).withAlpha(a), 22.f);
             textMid(r, m_fPill, name, tx + 20.f, pill.y + 22.f,
                     (on ? (md ? m_m3.onPrimary : nxui::Color(0.07f, 0.07f, 0.09f, 1.f)) : ink).withAlpha(a));
@@ -13778,6 +14375,10 @@ void CardsActivity::drawGrid(nxui::Renderer& r) {
     }
     // A card's picture: its cover, else its very small one.
     auto cover = [&](const Game& g, const nxui::Rect& at, float radius) {
+        if (cr) {
+            drawCrimsonCover(r, g, at, a);
+            return true;
+        }
         const auto art = m_art.find(g.id);
         const auto th = m_thumbs.find(g.id);
         const bool full = art != m_art.end() && art->second.card && art->second.card->valid();
@@ -13798,8 +14399,11 @@ void CardsActivity::drawGrid(nxui::Renderer& r) {
         if (item.folder >= 0) { // a folder: its first four cards, small, on glass
             const GridFolder& f = m_settings.folders[(size_t)item.folder];
             name = f.name;
-            r.drawRoundedRect(card, (md ? m_m3.surfaceHigh : nxui::Color(1.f, 1.f, 1.f, 0.10f)).withAlpha(a), 18.f);
-            if (!md) r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.18f * a), 18.f, 1.5f);
+            if (cr) drawCrimsonTile(r, card, a, false, true);
+            else {
+                r.drawRoundedRect(card, (md ? m_m3.surfaceHigh : nxui::Color(1.f, 1.f, 1.f, 0.10f)).withAlpha(a), 18.f);
+                if (!md) r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.18f * a), 18.f, 1.5f);
+            }
             const float pad = 10.f, cw = (card.width - pad * 3.f) * 0.5f, ch = (card.height - pad * 3.f) * 0.5f;
             int shown = 0;
             for (const Game& g : page) {
@@ -13819,7 +14423,10 @@ void CardsActivity::drawGrid(nxui::Renderer& r) {
             }
         }
         const bool chosen = k == m_gridPos;
-        if (chosen) cardRing(r, card, accent(ring * a), md);
+        if (chosen && cr) {
+            r.drawRoundedRectOutline(card.expanded(4.f), kCrimsonRed.withAlpha(a), 0.f, 4.f);
+            r.drawRoundedRectOutline(card.expanded(1.f), kCrimsonPaper.withAlpha(a), 0.f, 2.f);
+        } else if (chosen) cardRing(r, card, accent(ring * a), md);
         const std::string label = fit(m_fBody, name, card.width, 0.8f);
         textMid(r, m_fBody, label, card.x + (card.width - measured(m_fBody, label).x * 0.8f) * 0.5f, card.y + card.height + 18.f,
                 (chosen ? ink : quiet).withAlpha(a), 0.8f);
@@ -14184,13 +14791,18 @@ void CardsActivity::drawNotificationCard(nxui::Renderer& r) {
     const float a = transferring ? 1.f : std::min(1.f, m_noticeAge / 0.22f) * std::min(1.f, (5.f - m_noticeAge) / 0.3f);
     const float entrance = m_settings.motion ? 1.f - easeOut(a) : 0.f;
     const nxui::Rect panel{780.f + 480.f * entrance, 108.f, 460.f, 122.f};
-    r.drawRoundedRect({panel.x - 4.f, panel.y + 8.f, panel.width + 8.f, panel.height + 8.f},
-                      nxui::Color(0.f, 0.f, 0.f, 0.28f * a), 27.f);
-    frost(r, panel, 24.f, nxui::Color(0.07f, 0.09f, 0.14f, 0.96f * a));
-    r.drawRoundedRectOutline(panel, accent(0.65f * a), 24.f, 1.5f);
+    if (crimson()) {
+        drawCrimsonFrame(r, panel, a);
+        drawSlantedPanel(r, {panel.x + 16.f, panel.y + 29.f, 54.f, 54.f}, 9.f, kCrimsonBurgundy.withAlpha(a));
+    } else {
+        r.drawRoundedRect({panel.x - 4.f, panel.y + 8.f, panel.width + 8.f, panel.height + 8.f},
+                          nxui::Color(0.f, 0.f, 0.f, 0.28f * a), 27.f);
+        frost(r, panel, 24.f, nxui::Color(0.07f, 0.09f, 0.14f, 0.96f * a));
+        r.drawRoundedRectOutline(panel, accent(0.65f * a), 24.f, 1.5f);
+        r.drawCircle({panel.x + 42.f, panel.y + 56.f}, 25.f, accent(0.18f * a));
+    }
     // The icon on its own at the left; the name, then the message clear of it, in one column.
-    r.drawCircle({panel.x + 42.f, panel.y + 56.f}, 25.f, accent(0.18f * a));
-    icon(r, display.glyph.c_str(), panel.x + 42.f, panel.y + 56.f, 27.f, accent(a));
+    icon(r, display.glyph.c_str(), panel.x + 42.f, panel.y + 56.f, 27.f, crimson() ? kCrimsonPaper.withAlpha(a) : accent(a));
     const float textX = panel.x + 84.f, textW = panel.x + panel.width - 24.f - textX;
     textMid(r, m_fLabel, fit(m_fLabel, display.title, textW), textX, panel.y + 30.f, kWhite.withAlpha(a));
     size_t cut = display.text.size();

@@ -1,5 +1,12 @@
 # CardsNX's words: the English, then a column per language. Empty = English. tools/check_cards_lang.py checks it.
 en	es	pt	ru	fr	de	it	ja	zh
+Play	Jugar	Jogar	Играть	Jouer	Spielen	Gioca	遊ぶ	开始
+Resume	Reanudar	Retomar	Продолжить	Reprendre	Fortsetzen	Riprendi	再開	继续
+Open	Abrir	Abrir	Открыть	Ouvrir	Öffnen	Apri	開く	打开
+Get	Obtener	Obter	Скачать	Obtenir	Laden	Ottieni	入手	获取
+Options	Opciones	Opções	Параметры	Options	Optionen	Opzioni	オプション	选项
+Grid	Cuadrícula	Grelha	Сетка	Grille	Raster	Griglia	グリッド	网格
+Crimson: a poster for the selected game and a compact cover strip	Crimson: un póster del juego seleccionado y una fila compacta de portadas	Crimson: um cartaz do jogo selecionado e uma fila compacta de capas	Crimson: постер выбранной игры и компактная лента обложек	Crimson : une affiche du jeu sélectionné et une rangée compacte de jaquettes	Crimson: ein Poster zum ausgewählten Spiel und eine kompakte Coverleiste	Crimson: un poster del gioco selezionato e una fila compatta di copertine	Crimson：選択したゲームのポスターとコンパクトなカバー一覧	Crimson：所选游戏的海报和紧凑的封面栏
 Game card inserted: {game}	Tarjeta insertada: {game}	Cartão inserido: {game}	Картридж вставлен: {game}	Cartouche insérée : {game}	Spielkarte eingesteckt: {game}	Cartuccia inserita: {game}	挿入中のゲームカード: {game}	已插入游戏卡：{game}
 Game card inserted	Tarjeta insertada	Cartão inserido	Картридж вставлен	Cartouche insérée	Spielkarte eingesteckt	Cartuccia inserita	ゲームカード挿入中	已插入游戏卡
 No game card inserted	Ninguna tarjeta insertada	Nenhum cartão inserido	Картридж не вставлен	Aucune cartouche insérée	Keine Spielkarte eingesteckt	Nessuna cartuccia inserita	ゲームカード未挿入	未插入游戏卡

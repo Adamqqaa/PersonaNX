@@ -1,4 +1,5 @@
 #include "Audio.hpp"
+#include "Library.hpp"
 #ifdef HOMENX_NATIVE_YOUTUBE
 #include "pcm_output.hpp"
 #endif
@@ -19,6 +20,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <string_view>
 
 namespace cards {
 namespace {
@@ -262,20 +264,26 @@ void Audio::opened() {
     m_infoJob = std::async(std::launch::async, []() {
         offTheScreensCore();
         Loaded l;
-        std::error_code ec;
-        for (const auto& e : std::filesystem::directory_iterator(std::string(kSounds) + "/music", ec)) {
-            const std::string ext = e.path().extension().string();
-            if (ext == ".mp3" || ext == ".ogg" || ext == ".MP3" || ext == ".OGG") l.tracks.push_back(e.path().string());
-        }
+        auto scan = [&](const std::string& path) {
+            std::error_code ec;
+            auto it = std::filesystem::directory_iterator(path, ec);
+            for (; !ec && it != std::filesystem::directory_iterator{}; it.increment(ec)) {
+                if (!it->is_regular_file(ec) || ec) continue;
+                std::string ext = it->path().extension().string();
+                std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char ch) { return std::tolower(ch); });
+                if (ext == ".mp3" || ext == ".ogg") l.tracks.push_back(it->path().string());
+            }
+        };
+        scan(std::string(kAssets) + "music");
+        if (l.tracks.empty()) scan(std::string(kSounds) + "/music");
         std::sort(l.tracks.begin(), l.tracks.end());
         for (const std::string& t : l.tracks) {
             const std::string title = id3Title(t);
             l.titles.push_back(title.empty() ? fromFileName(t) : title);
             l.lengths.push_back(mp3Seconds(t));
         }
-        for (const char* name : {"navigation", "activation", "confirm", "launch_game", "show_modal", "hide_modal",
-                                 "tab_transition", "toggle_on", "toggle_off"})
-            l.sounds.emplace_back(name, readAll(std::string(kSounds) + "/sfx/" + name + ".wav"));
+        for (const char* name : {"navigation", "enter", "back"})
+            l.sounds.emplace_back(name, readAll(std::string(kAssets) + "sfx/" + name + ".wav"));
         return l;
     });
     setMusic(m_music, m_volume); // (as HOME asked meanwhile)
@@ -425,11 +433,19 @@ void Audio::setSounds(bool on, int volume) {
 
 void Audio::play(const char* sound) {
     if (!m_open || !m_sounds) return;
-    for (auto& [name, c] : m_chunks)
-        if (name == sound) {
-            Mix_PlayChannel(-1, c, 0);
+    std::string_view cue = sound;
+    if (cue == "tab_transition") cue = "navigation";
+    if (cue == "activation" || cue == "confirm" || cue == "show_modal") cue = "enter";
+    if (cue == "hide_modal") cue = "back";
+
+    for (std::size_t channel = 0; channel < m_chunks.size(); ++channel) {
+        const auto& [name, chunk] = m_chunks[channel];
+        if (name == cue) {
+            // Opening a menu can also report activation. Both restart the same channel.
+            Mix_PlayChannel(static_cast<int>(channel), chunk, 0);
             return;
         }
+    }
 }
 
 void Audio::fadeOut(int ms) {

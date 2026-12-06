@@ -893,6 +893,10 @@ void flushWrites() {
 }
 
 std::string systemIconPath(const std::string& action) {
+    const std::string p5r = std::string(kAssets) + "icons/p5r_" + action + ".png";
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(p5r, ec)) return p5r;
+
     static const std::pair<const char*, const char*> kHomeNX[] = {
         {"news", "news"}, {"eshop", "eshop"}, {"controllers", "controller"},
         {"mii", "mii_editor"}, {"friends", "friends"}, {"settings", "settings"},

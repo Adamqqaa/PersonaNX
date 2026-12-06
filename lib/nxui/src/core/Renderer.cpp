@@ -1,6 +1,7 @@
 #include <nxui/core/Renderer.hpp>
 #include <nxui/core/Texture.hpp>
 #include <nxui/core/Font.hpp>
+#include "ConvexFill.hpp"
 #include <algorithm>
 #include <cstring>
 #include <cstdio>
@@ -801,6 +802,17 @@ void Renderer::drawCircle(const Vec2& center, float radius, const Color& c, int 
     bindTexture(-1);
     const Rect box{center.x - radius, center.y - radius, radius * 2.f, radius * 2.f};
     drawRoundedMasked(box, radius, c, Rect{0.f, 0.f, 1.f, 1.f});
+}
+
+void Renderer::drawConvexPolygon(std::initializer_list<Vec2> points, const Color& c) {
+    bindTexture(-1);
+    detail::fillConvex(points, c, 1.3f / std::max(1.f, m_gpu.scale()),
+                      [&](const Vec2& a, const Color& ca, const Vec2& b, const Color& cb, const Vec2& d, const Color& cd) {
+        if (m_vtxCount + 3 > GpuDevice::MAX_VERTICES) flush();
+        addVertex(a.x, a.y, 0.f, 0.f, ca);
+        addVertex(b.x, b.y, 0.f, 0.f, cb);
+        addVertex(d.x, d.y, 0.f, 0.f, cd);
+    });
 }
 
 void Renderer::drawTriangle(const Vec2& p1, const Vec2& p2, const Vec2& p3, const Color& c) {

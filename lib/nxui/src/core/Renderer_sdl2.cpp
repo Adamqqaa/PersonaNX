@@ -1,6 +1,7 @@
 #include <nxui/core/Renderer.hpp>
 #include <nxui/core/Texture.hpp>
 #include <nxui/core/Font.hpp>
+#include "ConvexFill.hpp"
 #include <SDL2/SDL.h>
 #include <cstring>
 #include <cstdio>
@@ -304,6 +305,18 @@ void Renderer::drawCircle(const Vec2& center, float radius, const Color& c, int 
         addVertex(center.x + std::cos(a0) * radius, center.y + std::sin(a0) * radius, 0, 0, c);
         addVertex(center.x + std::cos(a1) * radius, center.y + std::sin(a1) * radius, 0, 0, c);
     }
+}
+
+void Renderer::drawConvexPolygon(std::initializer_list<Vec2> points, const Color& c) {
+    if (m_texturing) flush();
+    m_texturing = false;
+    m_boundTex = nullptr;
+    detail::fillConvex(points, c, 1.3f / std::max(1.f, m_gpu.scale()),
+                      [&](const Vec2& a, const Color& ca, const Vec2& b, const Color& cb, const Vec2& d, const Color& cd) {
+        addVertex(a.x, a.y, 0.f, 0.f, ca);
+        addVertex(b.x, b.y, 0.f, 0.f, cb);
+        addVertex(d.x, d.y, 0.f, 0.f, cd);
+    });
 }
 
 void Renderer::drawTriangle(const Vec2& p1, const Vec2& p2, const Vec2& p3, const Color& c) {
