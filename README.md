@@ -2,7 +2,7 @@
 
 A home menu replacement in the style of Persona 5 Royal, built on [CardsNX](https://github.com/ad3333m/CardsNX).
 
-![P5R on a Switch](docs/p5r/screenshot.png)
+![P5R on a Switch](docs/p5r/screenshot.jpg)
 
 ## English
 
@@ -80,4 +80,5 @@ The menu opens by itself at boot. Press **HOME** in a game to come back to it.
 
 Persona 5 Royal is a trademark of Atlus. This is a fan-made look-alike: no game assets are included.
 CardsNX is licensed under GPL-3.0.
+
 
