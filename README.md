@@ -14,7 +14,7 @@ Download [PersonaNX.nro](https://github.com/Adamqqaa/PersonaNX/releases/download
 
 Choose a theme in **Settings → Look → Styles**. Для смены темы открой **Настройки → Вид → Стили**.
 
-The sections below cover the separate P5R HOME package. Разделы ниже относятся к отдельному пакету P5R HOME.
+The sections below cover the system HOME package. Разделы ниже относятся к пакету для замены системного HOME.
 
 ## English
 
@@ -22,7 +22,7 @@ The sections below cover the separate P5R HOME package. Разделы ниже 
 
 - A Nintendo Switch with Atmosphère (UltraNX or any build that boots an emuMMC profile).
 - 150 MB free on the microSD.
-- `P5R-HOME.zip` from [Releases](https://github.com/Adamqqaa/PersonaNX/releases).
+- [`PersonaNX-HOME.zip`](https://github.com/Adamqqaa/PersonaNX/releases/download/v2.2-preview5/PersonaNX-HOME.zip).
 - A PC. A USB-C cable, or Wi-Fi, or a card reader — any one of them.
 
 ### Install — pick any of the three ways
@@ -54,7 +54,7 @@ The sections below cover the separate P5R HOME package. Разделы ниже 
 ### After installing
 
 A reboot is needed with any of the three ways: the menu is loaded once, at boot.
-In a game, **HOME** brings it back.
+In a game, **HOME** brings it back. Choose a theme in **Settings → Look → Styles**.
 
 ### Upgrading from an older P5R build
 
@@ -80,7 +80,7 @@ Over MTP: right-click → Delete. Over FTP: delete the folder. Card reader: on t
 
 - Nintendo Switch с Atmosphère (UltraNX или любая сборка, которая запускает профиль emuMMC).
 - 150 МБ свободного места на microSD.
-- `P5R-HOME.zip` из [релизов](https://github.com/Adamqqaa/PersonaNX/releases).
+- [`PersonaNX-HOME.zip`](https://github.com/Adamqqaa/PersonaNX/releases/download/v2.2-preview5/PersonaNX-HOME.zip).
 - Компьютер. Кабель USB-C, или Wi-Fi, или картридер — что-то одно.
 
 ### Установка — выбери любой из трёх способов
@@ -112,7 +112,7 @@ Over MTP: right-click → Delete. Over FTP: delete the folder. Card reader: on t
 ### После установки
 
 Перезагрузка нужна при любом способе: меню загружается один раз, при старте.
-Из игры возвращает кнопка **HOME**.
+Из игры возвращает кнопка **HOME**. Тема меняется в **Настройки → Вид → Стили**.
 
 ### Обновление поверх старой сборки P5R
 
