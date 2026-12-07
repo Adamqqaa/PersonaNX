@@ -2,7 +2,9 @@
 
 ![Persona 5 Royal on a Switch](docs/p5r/screenshot.jpg)
 
-<!-- Add Persona 4 Golden and Persona 3 Reload screenshots here. -->
+![Persona 4 Golden on a Switch](docs/p5r/persona-4-golden.jpg)
+
+![Persona 3 Reload on a Switch](docs/p5r/persona-3-reload.jpg)
 
 ## HB Menu
 
