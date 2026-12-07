@@ -6,16 +6,6 @@
 
 ![Persona 3 Reload on a Switch](docs/p5r/persona-3-reload.jpg)
 
-## HB Menu
-
-Download [PersonaNX.nro](https://github.com/Adamqqaa/PersonaNX/releases/download/v2.2-preview5/PersonaNX.nro), copy it to `/switch/PersonaNX.nro` on your microSD, and open it from HB Menu.
-
-Скачай [PersonaNX.nro](https://github.com/Adamqqaa/PersonaNX/releases/download/v2.2-preview5/PersonaNX.nro), скопируй в `/switch/PersonaNX.nro` на microSD и запусти через HB Menu.
-
-Choose a theme in **Settings → Look → Styles**. Для смены темы открой **Настройки → Вид → Стили**.
-
-The sections below cover the system HOME package. Разделы ниже относятся к пакету для замены системного HOME.
-
 ## English
 
 ### What you need
