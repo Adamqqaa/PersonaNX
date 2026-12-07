@@ -19,7 +19,23 @@ int main() {
     assert(mkdtemp(temporary));
     fs::current_path(temporary);
     fs::create_directories("sdmc:/config/CardsNX");
-    fs::create_directories("sdmc:/config/CardsNX");
+
+    for (const int style : {cards::kP5RStyle, cards::kP4GStyle, cards::kP3REStyle}) {
+        cards::Settings saved;
+        saved.style = style;
+        saved.layout = 1;
+        saved.save();
+        cards::Settings loaded;
+        loaded.load();
+        assert(loaded.style == style && loaded.layout == 1);
+    }
+    for (const char* json : {R"({"layout":1})", R"({"style":3,"layout":1})", R"({"style":99,"layout":1})",
+                             R"({"style":4294967301,"layout":1})", R"({"style":"5","layout":1})"}) {
+        std::ofstream(cards::Settings::kPath) << json;
+        cards::Settings loaded;
+        loaded.load();
+        assert(loaded.style == cards::kP5RStyle && loaded.layout == 1);
+    }
 
     // Replacing the provider must not opt old Spotify users into starting a
     // new background service. Only an explicit Switube choice persists it.

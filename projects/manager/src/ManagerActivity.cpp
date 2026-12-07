@@ -166,7 +166,6 @@ int lookValue(const nlohmann::json& j, const char* key, int most) {
 
 bool writeLook(int layout) {
     nlohmann::json j = cardsSettings(); // (everything else in it stays as it is)
-    j["style"] = cards::kP5RStyle;
     j["layout"] = layout;
     std::error_code ec;
     std::filesystem::create_directories("sdmc:/config/CardsNX", ec);
@@ -306,6 +305,9 @@ bool ManagerActivity::onCreate() {
     });
     const nlohmann::json settings = cardsSettings();
     m_lookLayout = lookValue(settings, "layout", 1);
+    const auto style = settings.find("style");
+    if (style != settings.end() && style->is_number_integer())
+        m_lookStyle = cards::normalizeStyle(style->get<std::int64_t>());
     m_lookButtons[0] = createButton({711.f, 330.f, 128.f, 42.f}, tr("manager.layout_default", "Default"),
                                     [this]() { requestLook(0); }, 2);
     m_lookButtons[1] = createButton({851.f, 330.f, 108.f, 42.f}, tr("manager.layout_halo", "Halo"),
@@ -940,18 +942,19 @@ void ManagerActivity::drawDecor(nxui::Renderer& r) {
     const float sw = m_titleFont.measure(status).x;
     r.drawCircle({324.f - sw * 0.5f - 18.f, 430.f}, 7.f, m_stateColor, 20);
 
-    // P5R's preview and layout buttons.
+    // The active style's preview and layout buttons.
     r.drawText(tr("manager.look", "CardsNX look"), {637.f, 150.f}, &m_bodyFont, kText, 1.f);
     const std::string when = m_lookChanged ? tr("manager.look_after", "Shows after the restart")
                                            : tr("manager.look_when", "Changes when HOME restarts");
     r.drawText(when, {1187.f - m_smallFont.measure(when).x * 0.86f, 158.f}, &m_smallFont, m_lookChanged ? kBlue : kMuted, 0.86f);
-    const nxui::Color red(cards::kCrimsonRedRgba), ink(cards::kCrimsonInkRgba), paper(cards::kCrimsonPaperRgba);
-    r.drawRect({637.f, 196.f, 553.f, 112.f}, red);
+    const auto& style = cards::personaStyle(m_lookStyle);
+    const nxui::Color accent(style.accent), ink(style.surface), paper(style.text);
+    r.drawRect({637.f, 196.f, 553.f, 112.f}, accent);
     r.drawConvexPolygon({{643.f, 211.f}, {1180.f, 202.f}, {1153.f, 299.f}, {637.f, 299.f}}, ink);
     r.drawConvexPolygon({{662.f, 228.f}, {840.f, 220.f}, {826.f, 282.f}, {650.f, 285.f}}, paper);
-    r.drawText(cards::kP5RName, {676.f, 233.f}, &m_titleFont, ink, 1.12f);
+    r.drawText(style.shortName, {676.f, 233.f}, &m_titleFont, ink, 1.12f);
     for (int i = 0; i < 5; ++i)
-        r.drawRect({866.f + 56.f * static_cast<float>(i), 257.f, 38.f, 26.f}, i == 0 ? paper : red.withAlpha(0.68f));
+        r.drawRect({866.f + 56.f * static_cast<float>(i), 257.f, 38.f, 26.f}, i == 0 ? paper : accent.withAlpha(0.68f));
     r.drawText(tr("manager.layout", "Layout"), {637.f, 339.f}, &m_smallFont, kMuted, 0.92f);
     for (int j = 0; j < 2; ++j) {
         const nxui::Rect b = m_lookButtons[j].button->rect();

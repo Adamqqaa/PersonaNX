@@ -1,6 +1,18 @@
-# P5R — Persona 5 Royal for Nintendo Switch
+# PersonaNX for Nintendo Switch
 
-![P5R on a Switch](docs/p5r/screenshot.jpg)
+![Persona 5 Royal on a Switch](docs/p5r/screenshot.jpg)
+
+<!-- Add Persona 4 Golden and Persona 3 Reload screenshots here. -->
+
+## HB Menu
+
+Download [PersonaNX.nro](https://github.com/Adamqqaa/PersonaNX/releases/download/v2.2-preview5/PersonaNX.nro), copy it to `/switch/PersonaNX.nro` on your microSD, and open it from HB Menu.
+
+Скачай [PersonaNX.nro](https://github.com/Adamqqaa/PersonaNX/releases/download/v2.2-preview5/PersonaNX.nro), скопируй в `/switch/PersonaNX.nro` на microSD и запусти через HB Menu.
+
+Choose a theme in **Settings → Look → Styles**. Для смены темы открой **Настройки → Вид → Стили**.
+
+The sections below cover the separate P5R HOME package. Разделы ниже относятся к отдельному пакету P5R HOME.
 
 ## English
 

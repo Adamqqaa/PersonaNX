@@ -326,6 +326,10 @@ private:
     };
     std::unique_ptr<nxui::Texture> m_wallTex;
     std::future<Pixels> m_wallJob;
+    std::future<Pixels> m_sceneJob;
+    std::unique_ptr<nxui::Texture> m_scene;
+    int m_sceneStyle = kP5RStyle;
+    void updatePersonaScene();
     void loadWallpaper();
     void openWallpapers(bool lockScreen = false); // lockScreen: the lock screen's picture instead
     static Pixels pictureFrom(const std::vector<std::uint8_t>& data, int maxW);
@@ -636,12 +640,26 @@ private:
     void drawCardExtras(nxui::Renderer& r); // after the blur: glass cards, badges, the sheen
     void drawLaunch(nxui::Renderer& r);
     void drawPanel(nxui::Renderer& r, float a);
-    void drawCrimsonCover(nxui::Renderer& r, const Game& game, const nxui::Rect& box, float alpha);
-    void drawCrimsonCards(nxui::Renderer& r);
-    void drawCrimsonPanel(nxui::Renderer& r, float a);
-    nxui::Font& crimsonHeadline();
-    void drawCrimsonHeading(nxui::Renderer& r, const std::string& title, const char* glyph,
+    void drawPersonaCover(nxui::Renderer& r, const Game& game, const nxui::Rect& box, float alpha);
+    void drawPersonaCards(nxui::Renderer& r);
+    void drawGoldenScreen(nxui::Renderer& r, const Game& game, const nxui::Rect& screen, float alpha);
+    nxui::Font& homeHeadline();
+    void drawPersonaPanel(nxui::Renderer& r, float a);
+    nxui::Font& personaHeadline();
+    void drawPersonaHeading(nxui::Renderer& r, const std::string& title, const char* glyph,
                             float x, float cy, float width, float alpha);
+    void drawSlantedPanel(nxui::Renderer& r, const nxui::Rect& box, float slant, const nxui::Color& color);
+    void drawCutPlate(nxui::Renderer& r, const nxui::Rect& box, float tilt, const nxui::Color& color);
+    void drawPersonaButtonPlate(nxui::Renderer& r, nxui::Rect face, nxui::Rect backing, float tilt,
+                                const nxui::Color& faceColor, const nxui::Color& backingColor, float motion);
+    void drawPersonaFrame(nxui::Renderer& r, const nxui::Rect& box, float alpha);
+    void drawPersonaTile(nxui::Renderer& r, const nxui::Rect& box, float alpha, bool focused = false, bool active = false);
+    void drawPersonaPosterFrame(nxui::Renderer& r, const nxui::Rect& poster, float alpha);
+    void drawPersonaBackdrop(nxui::Renderer& r, const nxui::Rect& box, float haze, float offset, float alpha, float sceneMix = 1.f);
+    void drawRoyalRays(nxui::Renderer& r, const nxui::Vec2& at, float radius, float alpha, int count);
+    void drawRoyalPinstripes(nxui::Renderer& r, const nxui::Rect& band, float alpha);
+    void drawPersonaTab(nxui::Renderer& r, nxui::Font& font, const std::string& text, float x, float cy,
+                        float height, float alpha, float tilt);
     // Settings > Look > Style > Material 3: a rail on the left, a big title, the status as one
     // button group, the sort modes as chips, and the panel as a round sheet; its colours come
     // from the chosen game's cover (updateM3). Where each button was drawn is kept for touch.
@@ -689,8 +707,10 @@ private:
     float m_m3Pill = -1.f;   // the rail's page pill: its place among the pages (it slides)
     nxui::Font m_fHead;      // the big title (loaded the first time Material 3 draws)
     bool m_headFont = false;
-    nxui::Font m_crimsonHeadline;
-    bool m_crimsonHeadlineTried = false;
+    nxui::Font m_personaHeadline;
+    bool m_personaHeadlineTried = false;
+    nxui::Font m_homeFonts[2];
+    bool m_homeFontTried[2]{};
     nxui::Rect m_topHit[kTopCount]{}, m_chipHit[4]{}, m_bottomHit[5]{};
     // The rail (drawRailM3): what's on it, narrow or opened out (the three bars), and the d-pad on it.
     enum RailKind { kRailTop, kRailPage, kRailExtra };
@@ -731,6 +751,12 @@ private:
     bool handleTouch();
 
     Settings m_settings;
+    struct StyleColors {
+        explicit StyleColors(const PersonaStyle& style)
+            : surface(style.surface), accent(style.accent), panel(style.panel), muted(style.muted), text(style.text) {}
+        nxui::Color surface, accent, panel, muted, text;
+    };
+    StyleColors m_styleColors{personaStyle(kP5RStyle)};
     Audio m_audio;
     AccountUidLike m_user;
 
@@ -806,6 +832,8 @@ private:
     std::future<Lists> m_listJob;
     float m_pageIn = 1.f;         // 0 -> 1 after a page switch
     int m_pageDir = 1;
+    int m_previousCover = -1;
+    float m_reloadFocusX = -1.f;
     float m_detailIn = 1.f;       // 0 -> 1 when the chosen game changes (its details fade in)
     float m_sheen = 1.f;          // 0 -> 1: light across the chosen card
     float m_menuIn = 0.f;         // the popup opening

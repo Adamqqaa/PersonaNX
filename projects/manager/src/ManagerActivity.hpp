@@ -81,8 +81,8 @@ private:
     std::shared_ptr<nxui::Label> m_helpLabel;
     ButtonView m_toggleButton;
     ButtonView m_updateButton;
-    // The style tiles come first, followed by the two layout buttons.
     ButtonView m_lookButtons[2];
+    int m_lookStyle = cards::kP5RStyle;
     int m_lookLayout = 0;
     bool m_lookChanged = false;
     ButtonView m_rebootButton;
